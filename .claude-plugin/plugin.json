@@ -1,0 +1,6 @@
+{
+  "name": "agent-realm",
+  "version": "0.1.0",
+  "description": "Watch every Claude Code session and its agents as little characters in a pixel world (crab beach, cozy town)",
+  "types": "./types/index.d.ts"
+}
