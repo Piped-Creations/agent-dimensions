@@ -1,0 +1,5 @@
+{
+  "name": "agent-village",
+  "owner": { "name": "lookitstony" },
+  "plugins": [{ "name": "agent-village", "source": "./" }]
+}
