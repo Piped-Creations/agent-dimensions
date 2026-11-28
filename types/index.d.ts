@@ -22,8 +22,6 @@ export type House = {
   updated: number
   ended: boolean
   villagers: Villager[]
-  /** The terminal window holding the session (Windows), for click-to-focus. */
-  hwnd?: number
   /** True when seen only through its transcript: the session isn't running this mod. */
   unmanaged?: boolean
 }
@@ -32,7 +30,6 @@ declare module 'claude-code' {
   interface PluginState {
     'agent-realm': {
       houses: Shaped<House[]>
-      tick: number
       theme: string
     }
   }

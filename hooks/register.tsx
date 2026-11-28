@@ -2,9 +2,13 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { House, Mode, Place, Villager } from '../types'
-import { PLACE_NAME, accentOf, drawTown, encode, layout, placeOfVillager, stepWalkers, syncWalkers } from './town'
+import { drawTown, encode, layout, stepWalkers, syncWalkers } from './town'
 import type { Canvas, Layout, Walker } from './town'
-import { BEACH_NAMES, drawBeach } from './beach'
+import { drawBeach } from './beach'
+import { BIG_MIN_COLS, bigLayout, drawBigTown } from './bigtown'
+import { drawEmoji, stepEmoji } from './emoji'
+import type { Walker as EmojiWalker } from './emoji'
+import { townSvg } from './svg'
 
 // ===========================================================================
 // Which building a tool call sends an agent to.
@@ -33,25 +37,35 @@ const GONE_MS = 30 * 60_000 // hide closed sessions quiet for longer than this
 const BUSY_MS = 30_000 // a transcript-only session written to this recently is busy
 const PANE = 'agent-realm'
 const MAIN = 'main'
-const TICK_MS = 200
+// The scene repaints in place (`$.ui.blit`) every frame.
+const FRAME_MS = 100
 
 const houses = atom({ plugin: 'agent-realm', key: 'houses' } as const, [], { shape: 'houses-3' })
-const tickRef = { plugin: 'agent-realm', key: 'tick' } as const
 const themeRef = { plugin: 'agent-realm', key: 'theme' } as const
 
-// Themes share the map and walkers; each draws them its own way.
+// Themes share the walkers; each lays out its own map and draws it its own way.
 type Theme = {
   title: string
   homes: string
-  names: Record<Place, string>
-  draw: (lay: Layout, walkers: ReadonlyMap<string, Walker>, tick: number) => Canvas
+  /** `big`: the map for this width; walkers step every frame on a big map, every other on a small one. `fillRows`: the rows to fill. */
+  big: (cols: number) => boolean
+  layout: (cols: number, houses: readonly House[], isLit: (h: House) => boolean, fillRows: number) => Layout
+  draw: (lay: Layout, walkers: ReadonlyMap<string, Walker>, frame: number) => Canvas
 }
 const THEMES: Record<string, Theme> = {
-  beach: { title: '🦀 Crab Beach', homes: 'shells', names: BEACH_NAMES, draw: drawBeach },
-  town: { title: '🏡 Cozy Town', homes: 'houses', names: PLACE_NAME, draw: drawTown },
+  town: {
+    title: '🏡 Cozy Town',
+    homes: 'houses',
+    big: cols => cols >= BIG_MIN_COLS,
+    layout: (cols, h, lit, rows) => (cols >= BIG_MIN_COLS ? bigLayout(cols, h, lit, rows) : layout(cols, h, lit)),
+    draw: (lay, w, f) => (lay.cols >= BIG_MIN_COLS ? drawBigTown(lay, w, f) : drawTown(lay, w, f >> 1)),
+  },
+  beach: { title: '🦀 Crab Beach', homes: 'shells', big: () => false, layout: (cols, h, lit) => layout(cols, h, lit), draw: drawBeach },
 }
-const DEFAULT_THEME = 'beach'
-const BEACH = THEMES.beach!
+// The emoji village is drawn as text, not a Raster.
+const EMOJI = 'village'
+const DEFAULT_THEME = EMOJI
+const TOWN = THEMES.town!
 
 // ===========================================================================
 // This session's own report, and every other session's.
@@ -59,7 +73,11 @@ const BEACH = THEMES.beach!
 // The town's walkers live here, stepped by the clock, drawn by the pane.
 const walkers = new Map<string, Walker>()
 let lastHouses: House[] = []
+let lastSig = ''
 let lastCols = 60
+let lastBodyRows = 0
+// Which map the walkers stand on; a new one sends them all back to start.
+let mapKind = ''
 
 let home = ''
 let me: House | undefined
@@ -89,22 +107,6 @@ async function publish($: EngineInterface, ended = false) {
   if (me === undefined || home === '') return
   me = { ...me, updated: Date.now(), ended, villagers: [...villagers.values()] }
   await $.fs.write(`${villageDir()}/${me.id}.json`, JSON.stringify(me))
-}
-
-/** Finds the terminal window this session runs in, so other sessions can bring it to the front. */
-async function findWindow($: EngineInterface) {
-  const script =
-    '$p = Get-CimInstance Win32_Process -Filter "ProcessId=$PID"; ' +
-    '$p = Get-CimInstance Win32_Process -Filter "ProcessId=$($p.ParentProcessId)"; ' +
-    'while ($p) { $g = Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue; ' +
-    'if ($g -and $g.MainWindowHandle -ne 0) { [int64]$g.MainWindowHandle; break }; ' +
-    '$p = Get-CimInstance Win32_Process -Filter "ProcessId=$($p.ParentProcessId)" }'
-  const r = await $.process.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', script], { timeoutMs: 15_000 })
-  const hwnd = Number(r.stdout.trim().split(/\s+/).pop())
-  if (me !== undefined && Number.isFinite(hwnd) && hwnd > 0) {
-    me = { ...me, hwnd }
-    await publish($)
-  }
 }
 
 function nameOf(cwd: string, fallback: string) {
@@ -178,80 +180,75 @@ async function scan($: EngineInterface) {
     }
   }
   for (const l of lurkers) if (!byId.has(l.id)) byId.set(l.id, l)
-  const found = [...byId.values()].sort((a, b) => Number(isAsleep(a)) - Number(isAsleep(b)) || a.name.localeCompare(b.name))
+  // Closed sessions leave the town.
+  const found = [...byId.values()].filter(h => !isAsleep(h)).sort((a, b) => a.name.localeCompare(b.name))
   lastHouses = found
+  const sig = JSON.stringify(found.map(h => [h.id, h.name, h.villagers.map(v => [v.id, v.label, v.mode, v.place])]))
+  if (sig === lastSig) return
+  lastSig = sig
   await update($, houses, () => found)
 }
 
-/** A click on a crew member: show that agent if it's ours, else bring its session's window forward. */
-async function goTo($: EngineInterface, house: House, v: Villager) {
-  if (me !== undefined && house.id === me.id) {
-    const r = await $.ui.view(v.id === MAIN ? {} : { agentId: v.id })
-    if (r.deny) $.ui.toast(`Can't open ${v.label}: ${r.deny}`)
-    return
-  }
-  if (house.unmanaged) {
-    $.ui.toast(`${house.name} isn't running the town mod yet. To reopen it: claude --resume ${house.id}`, { timeoutMs: 8000 })
-    return
-  }
-  if (!isAsleep(house) && house.hwnd !== undefined) {
-    const focus =
-      "Add-Type -Name W -Namespace U -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr h); " +
-      "[DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr h, int n); [DllImport(\"user32.dll\")] public static extern bool IsIconic(IntPtr h);'; " +
-      `$h = [IntPtr]${house.hwnd}; if ([U.W]::IsIconic($h)) { [void][U.W]::ShowWindow($h, 9) }; [void][U.W]::SetForegroundWindow($h)`
-    await $.process.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', focus], { timeoutMs: 10_000 })
-    $.ui.toast(`Walking over to ${house.name}…`)
-    return
-  }
-  if (isAsleep(house)) {
-    const r = await $.process
-      .run(['wt', '-w', '0', 'nt', '-d', house.cwd, 'claude', '--resume', house.id], { timeoutMs: 10_000 })
-      .catch(() => undefined)
-    $.ui.toast(r?.exitCode === 0 ? `Relaunching ${house.name}…` : `Couldn't relaunch. Run: claude --resume ${house.id}`, { timeoutMs: 8000 })
-    return
-  }
-  $.ui.toast(`Can't find ${house.name}'s window`)
-}
-
-
 const isLit = (house: House) => !isAsleep(house)
 
-/** One frame of the town: match walkers to agents, move them, redraw. */
-async function tickTown($: EngineInterface, n: number) {
-  const lay = layout(lastCols, lastHouses, isLit)
-  syncWalkers(walkers, lastHouses, lay, isLit)
-  stepWalkers(walkers, lay, n)
-  await $.state.set(tickRef, n)
-}
+let frame = 0
+let theme: Theme = TOWN
+let emoji = true
+const emojiWalkers = new Map<string, EmojiWalker>()
+// The emoji pane redraws every EMOJI_EVERY frames while it is open.
+const EMOJI_EVERY = 3
+let emojiShown = false
+// The size of the scene Raster on screen; undefined while it isn't mounted.
+let mounted: { cols: number; rows: number } | undefined
 
-// Image-support probe: a small RGBA gradient, shifted by `phase`.
-const PROBE_W = 32
-const PROBE_H = 16
-function probeSource(phase: number) {
-  const px = new Uint8Array(PROBE_W * PROBE_H * 4)
-  for (let y = 0; y < PROBE_H; y++)
-    for (let x = 0; x < PROBE_W; x++) {
-      const i = (y * PROBE_W + x) * 4
-      px[i] = ((x * 8 + phase * 40) & 255)
-      px[i + 1] = y * 16
-      px[i + 2] = 200
-      px[i + 3] = 255
-    }
-  return { rgba: toBase64(px), width: PROBE_W, height: PROBE_H }
-}
-const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-function toBase64(b: Uint8Array) {
-  let s = ''
-  for (let i = 0; i < b.length; i += 3) {
-    const n = (b[i]! << 16) | ((b[i + 1] ?? 0) << 8) | (b[i + 2] ?? 0)
-    s += B64[(n >> 18) & 63]! + B64[(n >> 12) & 63]! + (i + 1 < b.length ? B64[(n >> 6) & 63]! : '=') + (i + 2 < b.length ? B64[n & 63]! : '=')
+function currentLayout(list: readonly House[]) {
+  const kind = `${theme.title}:${theme.big(lastCols)}`
+  if (kind !== mapKind) {
+    mapKind = kind
+    walkers.clear()
   }
-  return s
+  const lay = theme.layout(lastCols, list, isLit, lastBodyRows)
+  // Any theme's ground runs on down to the bottom of the pane.
+  return lay.rows < lastBodyRows ? { ...lay, rows: lastBodyRows } : lay
 }
-let probePhase = 0
 
-function hex(n: number) {
-  return `#${n.toString(16).padStart(6, '0')}`
+/** One frame of the town: match walkers to agents, move them, repaint the scene in place. */
+async function tickTown($: EngineInterface) {
+  frame++
+  if (emoji) {
+    if (frame % EMOJI_EVERY !== 0) return
+    stepEmoji(emojiWalkers, lastCols, lastHouses)
+    if (emojiShown) $.ui.invalidate('ui.render')
+    return
+  }
+  const lay = currentLayout(lastHouses)
+  if (theme.big(lastCols) || frame % 2 === 0) {
+    syncWalkers(walkers, lastHouses, lay, isLit)
+    stepWalkers(walkers, lay, frame)
+  }
+  if (mounted === undefined) return
+  const c = theme.draw(lay, walkers, frame)
+  if (c.cols !== mounted.cols || c.rows !== mounted.rows) {
+    // A new size is a redraw, not a blit.
+    mounted = undefined
+    $.ui.invalidate('ui.render')
+    return
+  }
+  const r = await $.ui.blit({ requestId: PANE, key: 'scene', cells: encode(c) })
+  if (r.deny) mounted = undefined // closed: the next render mounts it again
+}
+
+/** Subagents that ended without a turn.complete (stopped, failed, killed) go home too. */
+async function pruneAgents($: EngineInterface) {
+  const live = new Set((await $.agent.list().catch(() => [])).filter(a => ['pending', 'running', 'waiting'].includes(a.status)).map(a => a.id))
+  let gone = false
+  for (const id of villagers.keys()) {
+    if (id !== MAIN && !live.has(id)) {
+      villagers.delete(id)
+      gone = true
+    }
+  }
+  if (gone) await publish($)
 }
 
 export const register: Register = on => {
@@ -271,16 +268,15 @@ export const register: Register = on => {
 
     await $.command.register({ name: 'village', description: 'Open the agent town. `/village theme beach|town` switches the look' })
 
-    let n = 0
-    $.clock.every(TICK_MS, () => void tickTown($, ++n))
+    $.clock.every(FRAME_MS, () => void tickTown($))
     $.clock.every(2000, () => void scan($))
+    $.clock.every(2000, () => void pruneAgents($))
     $.clock.every(10_000, () => void scanTranscripts($))
     $.clock.every(15_000, () => void publish($))
     await publish($)
     await scanTranscripts($)
     await scan($)
-    if ((await $.env.get('OS')) === 'Windows_NT') void findWindow($).catch(() => undefined)
-    void $.ui.open({ id: PANE, title: 'Agent Town' })
+    void $.ui.open({ id: PANE, title: 'Agent Town', columns: 200 })
 
     return next(e)
   })
@@ -332,58 +328,61 @@ export const register: Register = on => {
 
   on('command.run', { command: 'village' }, async ($, e) => {
     const [word, name = ''] = String(e.args ?? '').trim().split(/\s+/)
-    if (word === 'imgtest') {
-      const r = await $.ui.blit({ requestId: PANE, key: 'imgprobe', source: probeSource(++probePhase) })
-      return { text: r.deny ? `Images NOT supported here: ${r.deny}${r.fix ? ` (fix: ${r.fix})` : ''}` : 'Images supported: the probe swapped colors.' }
-    }
     if (word === 'theme') {
-      if (!THEMES[name]) return { text: `Themes: ${Object.keys(THEMES).join(', ')}` }
+      if (!THEMES[name] && name !== EMOJI) return { text: `Themes: ${[EMOJI, ...Object.keys(THEMES)].join(', ')}` }
       await $.state.set(themeRef, name)
       await $.store.set('theme', name)
-      return { text: `Switched to ${THEMES[name]!.title}.` }
+      return { text: `Switched to ${THEMES[name]?.title ?? 'Emoji Village'}.` }
     }
-    await $.ui.open({ id: PANE, title: 'Agent Town' })
+    await $.ui.open({ id: PANE, title: 'Agent Town', columns: 200 })
     return { text: 'Agent town opened.' }
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button } = $.ui.resolve(e)
+    const { Box, Text } = $.ui.resolve(e)
     const list = await read($, houses)
-    const { value: tick = 0 } = await $.state.get(tickRef)
     const { value: themeName = DEFAULT_THEME } = await $.state.get(themeRef)
-    const th = THEMES[themeName] ?? BEACH
-    lastCols = Math.max(50, Math.min(110, (e.props.bodyColumns ?? 60) - 1))
-    const crew = list.flatMap(house => house.villagers.map(v => ({ house, v })))
-    const busy = crew.filter(x => x.v.mode !== 'idle').length
+    emoji = themeName === EMOJI || !THEMES[themeName]
+    const th = (theme = THEMES[themeName] ?? TOWN)
+    // The scene takes the whole body: every column, every row under the title line.
+    lastCols = Math.max(50, Math.min(512, e.props.bodyColumns ?? 60))
+    lastBodyRows = Math.min(256, (e.props.scroll?.bodyRows ?? 0) - 1)
+    const crew = list.flatMap(house => house.villagers)
+    const busy = crew.filter(v => v.mode !== 'idle').length
 
     let scene = null
-    let probe = null
-    if (e.surface === 'terminal') {
-      const { Raster, Image } = $.ui.resolve(e)
-      const c = th.draw(layout(lastCols, list, isLit), walkers, tick)
+    emojiShown = emoji && e.surface === 'terminal'
+    if (e.surface !== 'terminal') {
+      // The desktop app and the editor get the illustrated town.
+      const { Svg } = $.ui.resolve(e)
+      // Sized to the pane: about 7.8px a column on the desktop.
+      const { svg, width, height } = townSvg(list, Math.round((e.props.bodyColumns ?? 120) * 7.8))
+      scene = <Svg source={svg} width={width} height={height} alt={`Agent town: ${list.length} houses, ${busy} agents busy`} />
+      mounted = undefined
+    } else if (emoji) {
+      const lines = drawEmoji(lastCols, lastBodyRows, list, emojiWalkers, Math.floor(frame / EMOJI_EVERY))
+      scene = lines.map((l, i) => (
+        <Text key={i} wrap="truncate-end">
+          {l.length === 0 ? ' ' : l.map((sg, j) => <Text key={j} color={sg.c} bold={sg.b} dimColor={sg.d}>{sg.t}</Text>)}
+        </Text>
+      ))
+      mounted = undefined
+    } else if (e.surface === 'terminal') {
+      const { Raster } = $.ui.resolve(e)
+      const c = th.draw(currentLayout(list), walkers, frame)
       scene = <Raster key="scene" columns={c.cols} rows={c.rows} cells={encode(c)} />
-      probe = <Image key="imgprobe" source={probeSource(probePhase)} columns={16} rows={4} alt="[image probe: this terminal draws no images]" />
+      mounted = { cols: c.cols, rows: c.rows }
     }
 
     return (
       <Box flexDirection="column">
         <Text bold>
-          {th.title}{' '}
+          {e.surface !== 'terminal' ? '🏡 Agent Town' : emoji ? '🦉 Emoji Village' : th.title}{' '}
           <Text dimColor>
-            {list.length} {th.homes} · {crew.length} agents · {busy} busy
+            {list.length} {emoji ? 'houses' : th.homes} · {crew.length} agents · {busy} busy
           </Text>
         </Text>
         {scene}
-        {probe}
-        <Text dimColor>Click a name (or press its number) to jump there:</Text>
-        {crew.slice(0, 30).map(({ house, v }, i) => (
-          <Button key={`go:${house.id}:${v.id}`} plain hotkey={i < 9 ? String(i + 1) : undefined} onPress={() => goTo($, house, v)}>
-            <Text color={hex(accentOf(house.id))}>●</Text> {v.label}{' '}
-            <Text dimColor>
-              · {house.name} · {isAsleep(house) ? 'asleep' : `at the ${th.names[placeOfVillager(v)]}`}
-            </Text>
-          </Button>
-        ))}
       </Box>
     )
   })

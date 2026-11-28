@@ -117,23 +117,14 @@ export function accentOf(key: string) {
   return ACCENTS[hash(key) % ACCENTS.length]!
 }
 
-type Building = { place: Exclude<Place, 'home'>; name: string; roof: number; wall: number; prop: number }
-const BUILDINGS: readonly Building[] = [
+export type Building = { place: Exclude<Place, 'home'>; name: string; roof: number; wall: number; prop: number }
+export const BUILDINGS: readonly Building[] = [
   { place: 'library', name: 'LIBRARY', roof: 0x5b7bd6, wall: 0xf3e6c8, prop: 0x5b7bd6 },
   { place: 'workshop', name: 'WORKSHOP', roof: 0xd9784a, wall: 0xe8d2b0, prop: 0xffe14d },
   { place: 'forge', name: 'FORGE', roof: 0x6d6d78, wall: 0xb07a5a, prop: 0xff7a3d },
   { place: 'post', name: 'POST', roof: 0xe04f5f, wall: 0xfff3e0, prop: 0xffffff },
   { place: 'hall', name: 'TOWN HALL', roof: 0x8a5cc7, wall: 0xf0e8ff, prop: 0xf3e6c8 },
 ]
-
-export const PLACE_NAME: Record<Place, string> = {
-  library: 'library',
-  workshop: 'workshop',
-  forge: 'forge',
-  post: 'post office',
-  hall: 'town hall',
-  home: 'home',
-}
 
 const BUILDING_ART = [
   '....r....',
