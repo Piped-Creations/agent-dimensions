@@ -2,7 +2,20 @@
 
 A Claude Code mod that shows every Claude Code session and its agents as characters on an RTS-style map. Agents walk to the area for what they're doing (reading code, editing files, running commands, web and MCP, planning), and idle ones wander.
 
-Themes: dashboard, tribe, office, cats, aliens, space, trippy, bytes, medieval, reef, pirates.
+![Tribe theme](screenshots/tribe.jpg)
+
+## Themes
+
+Switch with `/village theme <name>`.
+
+| | |
+|---|---|
+| **Dashboard** (`dashboard`)<br><img src="screenshots/dashboard.jpg" width="420"> | **Tribe** (`tribe`)<br><img src="screenshots/tribe.jpg" width="420"> |
+| **Office** (`office`)<br><img src="screenshots/office.jpg" width="420"> | **Cats** (`cats`)<br><img src="screenshots/cats.jpg" width="420"> |
+| **Aliens** (`aliens`)<br><img src="screenshots/aliens.jpg" width="420"> | **Space Station** (`space`)<br><img src="screenshots/space.jpg" width="420"> |
+| **Trippy** (`trippy`)<br><img src="screenshots/trippy.jpg" width="420"> | **Bytes** (`bytes`)<br><img src="screenshots/bytes.jpg" width="420"> |
+| **Medieval** (`medieval`)<br><img src="screenshots/medieval.jpg" width="420"> | **Reef** (`reef`)<br><img src="screenshots/reef.jpg" width="420"> |
+| **Pirates** (`pirates`)<br><img src="screenshots/pirates.jpg" width="420"> |  |
 
 ## Install it with your agent
 
