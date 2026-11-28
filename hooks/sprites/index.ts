@@ -19,6 +19,6 @@ const placeholder: Sprite = {
   colors: ['#c0392b', '#2e86de', '#27ae60', '#f39c12', '#8e44ad', '#16a085'],
 }
 
-export const SPRITES: Record<string, Sprite> = { tribe, office, cats, aliens, space, trippy, bytes, medieval, reef, pirates }
+export const SPRITES: Record<string, Sprite> = { dashboard: office, tribe, office, cats, aliens, space, trippy, bytes, medieval, reef, pirates }
 
 export const spriteFor = (key: string): Sprite => SPRITES[key] ?? placeholder

@@ -10,4 +10,6 @@ import medieval from './medieval'
 import reef from './reef'
 import pirates from './pirates'
 
-export const VMAPS: Record<string, string> = { tribe, office, cats, aliens, space, trippy, bytes, medieval, reef, pirates }
+import dashboard from './dashboard'
+
+export const VMAPS: Record<string, string> = { dashboard, tribe, office, cats, aliens, space, trippy, bytes, medieval, reef, pirates }

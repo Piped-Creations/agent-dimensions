@@ -9,7 +9,7 @@ import { BIG_MIN_COLS, bigLayout, drawBigTown } from './bigtown'
 import { drawEmoji, stepEmoji } from './emoji'
 import type { Walker as EmojiWalker } from './emoji'
 import { townSvg } from './svg'
-import { rtsOverlay } from './rts'
+import { MAP_H, MAP_W, rtsOverlay } from './rts'
 import { RTS_THEMES } from './rts-themes'
 import { VMAPS } from './vmaps'
 import { spriteFor } from './sprites'
@@ -37,6 +37,8 @@ function modeOf(place: Place): Mode {
 }
 
 const REDRAW_MS = 2_000
+const SVG_MAX = 130_000 // the desktop's limit on an SVG's source is 131072 characters
+const ROW_PX = 18 // the desktop pane's row height, about
 let lastRedraw = 0
 const STALE_MS = 3 * 60_000 // a mod session with no heartbeat this long has gone away
 const ACTIVE_MS = 15 * 60_000 // a session idle this long (or never used: spares, background) stays out of town
@@ -343,6 +345,17 @@ export const register: Register = on => {
 
   on('command.run', { command: 'village' }, async ($, e) => {
     const [word, name = ''] = String(e.args ?? '').trim().split(/\s+/)
+    if (word === 'key') {
+      await $.store.set('key', name !== 'off')
+      $.ui.invalidate('ui.render')
+      return { text: `Key ${name !== 'off' ? 'shown' : 'hidden'}.` }
+    }
+    if (word === 'fit') {
+      // On: the whole picture (map, cards, key) fits the pane's height. Off: full width, scroll for the rest.
+      await $.store.set('fit', name !== 'off')
+      $.ui.invalidate('ui.render')
+      return { text: `Fit to pane ${name !== 'off' ? 'on' : 'off'}.` }
+    }
     if (word === 'animate') {
       // Interactive SVGs animate on the desktop, but may not size to the pane: a switch to try it.
       await $.store.set('animate', name !== 'off')
@@ -351,7 +364,7 @@ export const register: Register = on => {
     }
     if (word === 'themes' || word === 'help') {
       const rtsList = RTS_THEMES.map(t => `  ${t.key.padEnd(9)} ${t.title}`).join('\n')
-      return { text: `Themes (/village theme <name>):\n${rtsList}\n  ${[EMOJI, ...Object.keys(THEMES)].join(', ')} (classic)\nAlso: /village animate on|off` }
+      return { text: `Themes (/village theme <name>):\n${rtsList}\n  ${[EMOJI, ...Object.keys(THEMES)].join(', ')} (classic)\nAlso: /village key on|off, /village fit on|off, /village animate on|off` }
     }
     if (word === 'theme') {
       const rts = RTS_THEMES.find(t => t.key === name)
@@ -384,7 +397,21 @@ export const register: Register = on => {
       const { Svg } = $.ui.resolve(e)
       const vmap = VMAPS[rts.key]
       // Redrawn at the pane's width whenever it changes, so the scene follows the pane.
-      const { svg, width, height, roster, legend } = rtsOverlay(rts, spriteFor(rts.key), list, Math.round((e.props.bodyColumns ?? 120) * 7.8), Date.now(), vmap)
+      const now = Date.now()
+      const paneW = Math.round((e.props.bodyColumns ?? 120) * 7.8)
+      const maxH = ((e.props.scroll?.bodyRows ?? 0) - 2) * ROW_PX
+      const fit = (await $.store.get('fit').catch(() => true)) !== false
+      // A pane wider than the map's shape puts the cards and key at the side; a narrower one, underneath.
+      const side = fit && maxH > 200 && paneW / maxH > MAP_W / MAP_H
+      const showKey = (await $.store.get('key').catch(() => true)) !== false
+      const draw = (w: number) => rtsOverlay(rts, spriteFor(rts.key), list, w, now, vmap, side, showKey)
+      let drawn = draw(paneW)
+      // Too tall for the pane: narrow it until the cards and key fit under the map (the panel reflows, so twice).
+      for (let i = 0; fit && maxH > 200 && drawn.height > maxH && i < 2; i++) drawn = draw(Math.floor((drawn.width * maxH) / drawn.height))
+      // Past the pane's limit the picture would not show at all: draw the crowd lighter, then without scenery.
+      if (drawn.svg.length > SVG_MAX) drawn = rtsOverlay(rts, spriteFor(rts.key), list, drawn.width, now, vmap, side, showKey, true)
+      if (drawn.svg.length > SVG_MAX) drawn = rtsOverlay(rts, spriteFor(rts.key), list, drawn.width, now, undefined, side, showKey, true)
+      const { svg, width, height } = drawn
       const alt = `${rts.title}: ${crew.length} agents, ${busy} busy`
       // A vector map is one SVG; otherwise the painted map as a picture with the units drawn over it.
       const animate = (await $.store.get('animate').catch(() => false)) === true
@@ -400,30 +427,6 @@ export const register: Register = on => {
       scene = (
         <Box flexDirection="column">
           {picture}
-          <Box flexDirection="row">
-          <Box flexDirection="column" flexGrow={1} flexShrink={1}>
-          {roster.map(r => (
-            <Text key={r.name} wrap="wrap">
-              <Text color={r.color}>● </Text>
-              <Text bold>{r.name}</Text>
-              {r.agents.map((ag, i) => (
-                <Text key={i}>
-                  <Text dimColor>{i === 0 ? '  ' : ' · '}</Text>
-                  {ag.label} <Text color={ag.ring}>{ag.where}</Text>
-                </Text>
-              ))}
-            </Text>
-          ))}
-          </Box>
-          {/* The key: what each place means. */}
-          <Box flexDirection="column" flexShrink={0} marginLeft={2}>
-            {legend.map(l => (
-              <Text key={l.name}>
-                <Text color={l.ring}>● {l.name}</Text> <Text dimColor>{l.what}</Text>
-              </Text>
-            ))}
-          </Box>
-          </Box>
         </Box>
       )
       mounted = undefined

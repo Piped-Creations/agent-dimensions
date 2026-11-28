@@ -30,11 +30,26 @@ export type RtsTheme = {
   key: string
   title: string
   zones: Record<Activity, Zone>
+  /** The map names its own areas: no name pills over it. */
+  plain?: boolean
 }
 
 const z = (x: number, y: number, name: string, rx = 90, ry = 45): Zone => ({ x, y, rx, ry, name })
 
 export const RTS_THEMES: RtsTheme[] = [
+  {
+    key: 'dashboard',
+    title: 'Dashboard',
+    plain: true,
+    zones: {
+      read: z(242, 265, 'Reading code', 150, 70),
+      edit: z(688, 265, 'Editing files', 150, 70),
+      run: z(1134, 265, 'Shell', 150, 70),
+      web: z(242, 619, 'Web & MCP', 150, 70),
+      plan: z(688, 619, 'Planning & agents', 150, 70),
+      idle: z(1134, 619, 'Idle', 150, 70),
+    },
+  },
   {
     key: 'tribe',
     title: 'Tribe',
@@ -43,7 +58,7 @@ export const RTS_THEMES: RtsTheme[] = [
       edit: z(830, 360, 'Farming', 130, 50),
       run: z(560, 650, 'Fire pit', 90, 40),
       web: z(620, 190, 'Hunting grounds', 160, 45),
-      plan: z(925, 530, 'Council stone', 80, 40),
+      plan: z(925, 458, 'Council stone', 80, 40),
       idle: z(1150, 560, 'Huts', 90, 80),
     },
   },

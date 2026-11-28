@@ -11,7 +11,7 @@ export const MAP_W = 1376
 export const MAP_H = 768
 const SPEED = 230 // map px a second
 const SUB_K = 1.25 // helper units' extra scale
-const MAX_AT = 12 // units drawn in one zone before "+n"
+const ROOMY = 12 // units a zone holds at full spacing; more pack closer
 const ACTIVITIES: Activity[] = ['read', 'edit', 'run', 'web', 'plan', 'idle']
 
 /** A theme's characters: SVG fragments with feet at (0,0), `{C}`/`{C2}` for team colors. */
@@ -84,6 +84,21 @@ function slot(zone: Zone, k: number, gap: number): P {
   return { x: zone.x + Math.cos(a) * r * 1.25, y: zone.y + Math.sin(a) * r * 0.62 }
 }
 
+/** A sprite fragment with its {C}/{C2} paints turned into classes that read --c/--c2. */
+const TEAM_CLASS: Record<string, string> = { fill: 'tf', stroke: 'ts', 'stop-color': 'tsc' }
+function teamify(frag: string) {
+  return frag.replace(/<[a-zA-Z][^>]*\{C2?\}[^>]*>/g, tag => {
+    const cls: string[] = []
+    let t = tag.replace(/\s(fill|stroke|stop-color)=(['"])\{(C2?)\}\2/g, (_, attr: string, _q: string, c: string) => {
+      cls.push(TEAM_CLASS[attr]! + (c === 'C2' ? '2' : ''))
+      return ''
+    })
+    if (/\sclass=(['"])/.test(t)) t = t.replace(/\sclass=(['"])([^'"]*)\1/, (_, q: string, v: string) => ` class=${q}${v} ${cls.join(' ')}${q}`)
+    else t = t.replace(/^<([a-zA-Z]+)/, `<$1 class="${cls.join(' ')}"`)
+    return t
+  })
+}
+
 // ---------------------------------------------------------------------------
 // Strolling: one rhythm for every resting unit, each on its own path and phase.
 // ---------------------------------------------------------------------------
@@ -110,8 +125,19 @@ type Unit = { key: string; house: House; v: Villager; act: Activity; color: stri
 
 /** The units over a theme's map, for a pane `width` px wide. */
 /** `map`: the theme's vector map, drawn beneath the units; absent, the units alone (over a picture). */
-export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly House[], width: number, now = Date.now(), map?: string) {
-  const screen = width / MAP_W // screen px per map px
+/** `side`: the cards and key in a column at the map's right (wide panes) instead of under it. */
+export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly House[], width: number, now = Date.now(), map?: string, side = false, showKey = true, lite = false) {
+  // The side column is about 22 label-widths wide, and labels are sized for the screen: settle the two together.
+  // Cards that don't fit the map's height in one column take more columns.
+  let sideW = 0
+  let sideCols = 1
+  for (let i = 0; side && i < 3; i++) {
+    const f = Math.max(11, (11 * (MAP_W + sideW)) / width)
+    sideCols = Math.max(1, Math.ceil(houses.length / Math.max(1, Math.floor(MAP_H / (10.2 * f)))))
+    sideW = 22 * f * sideCols
+  }
+  const VB_W = MAP_W + sideW
+  const screen = width / VB_W // screen px per map px
   const s = Math.max(0.8, Math.min(2.4, 36 / (56 * screen))) // unit scale: about 36 px tall on screen
   const fs = Math.max(11, 11 / screen) // label font, map units
   const height = Math.round(MAP_H * screen)
@@ -137,35 +163,38 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
   for (const u of units) byAct.set(u.act, [...(byAct.get(u.act) ?? []), u])
   const placed: { u: Unit; m: Motion }[] = []
   const strolls: string[] = []
-  const overflow: [Activity, number][] = []
+  const pieces = new Map<string, string>()
   for (const act of ACTIVITIES) {
     const here = byAct.get(act) ?? []
-    here.slice(0, MAX_AT).forEach((u, k) => {
+    const gap = 30 * s * Math.max(0.5, Math.min(1, Math.sqrt(ROOMY / Math.max(1, here.length))))
+    here.forEach((u, k) => {
       const leader = u.leader ? motions.get(u.leader) : undefined
       // A new subagent walks out from its main unit.
       const start = !motions.has(u.key) && leader ? posAt(leader, now) : undefined
-      placed.push({ u, m: moveTo(u.key, act, slot(theme.zones[act], k, 30 * s), start, now) })
+      placed.push({ u, m: moveTo(u.key, act, slot(theme.zones[act], k, gap), start, now) })
     })
-    if (here.length > MAX_AT) overflow.push([act, here.length - MAX_AT])
   }
   for (const k of motions.keys()) if (!units.some(u => u.key === k)) motions.delete(k)
 
-  // Each team color's characters, defined once and placed with <use>.
-  const used = new Set(placed.map(p => p.u.color))
-  const symbols = [...used].flatMap(c => {
-    const i = sprite.colors.indexOf(c)
-    const paint = (frag: string) => frag.replaceAll('{C2}', darker(c)).replaceAll('{C}', c)
-    return [`<g id="u-m${i}">${paint(sprite.main)}</g>`, `<g id="u-s${i}">${paint(sprite.sub)}</g>`]
-  })
+  // The characters, defined once and placed with <use>; a unit's team color comes in through --c and --c2
+  // (custom properties reach into <use> copies), so another session costs a CSS rule, not another drawing.
+  const used = [...new Set(placed.map(p => p.u.color))]
+  const symbols = [`<g id="u-m">${teamify(sprite.main)}</g>`, `<g id="u-s">${teamify(sprite.sub)}</g>`]
+  const teams = used.map(c => `.c${sprite.colors.indexOf(c)}{--c:${c};--c2:${darker(c)}}`).join('')
   const props = ACTIVITIES.map(a => `<g id="p-${a}">${sprite.props[a]}</g>`)
 
   const out: string[] = []
-  out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(width)}" height="${height}" viewBox="0 0 ${MAP_W} ${MAP_H}" font-family="Segoe UI, system-ui, sans-serif">
+  out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(width)}" height="@PXH@" viewBox="0 0 ${r1(VB_W)} @VBH@" font-family="Segoe UI, system-ui, sans-serif">
 <defs>${sprite.defs}${symbols.join('')}${props.join('')}</defs>
 <style>
   .lbl{font-size:${r1(fs)}px;font-weight:700;fill:#fff;stroke:#000;stroke-width:${r1(fs / 4)}px;paint-order:stroke;stroke-linejoin:round}
   .zl{font-size:${r1(fs * 0.95)}px;font-weight:700;fill:#fff}
+  .tf{fill:var(--c)}.tf2{fill:var(--c2)}.ts{stroke:var(--c)}.ts2{stroke:var(--c2)}.tsc{stop-color:var(--c)}.tsc2{stop-color:var(--c2)}${teams}
   .hud{font-size:${r1(fs * 1.1)}px;font-weight:700;fill:#fff}
+  .cn{font-size:${r1(fs * 1.05)}px;font-weight:700;fill:#fff}
+  .ca{font-size:${r1(fs * 0.9)}px;fill:#e6ebf2}
+  .cw{font-size:${r1(fs * 0.9)}px;fill:#8d99ab}
+  .kt{font-size:${r1(fs * 0.8)}px;font-weight:700;fill:#c9a85a;letter-spacing:${r1(fs * 0.12)}px}
   .body{animation:var(--bob,bob 1.6s ease-in-out infinite)}
   .legA{transform-box:fill-box;transform-origin:top;animation:var(--legA,none)}
   .legB{transform-box:fill-box;transform-origin:top;animation:var(--legB,none)}
@@ -180,10 +209,11 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
   @keyframes bar{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 </style>`)
 
+  out.push('<rect width="100%" height="100%" fill="#0b0f18"/>')
   if (map) out.push(map.replace('<svg ', `<svg x="0" y="0" width="${MAP_W}" height="${MAP_H}" `))
 
   // Zone names: the map's key.
-  for (const act of ACTIVITIES) {
+  for (const act of theme.plain ? [] : ACTIVITIES) {
     const zn = theme.zones[act]
     const t = `${zn.name}`
     const w = t.length * fs * 0.56 + fs * 1.6
@@ -194,13 +224,14 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
   // Units, back to front.
   placed.sort((a, b) => a.m.to.y - b.m.to.y)
   for (const { u, m } of placed) {
-    const walking = m.from !== undefined && now - m.t0 < m.dur
+    // `lite` (a crowd too big to draw in full): units stand at their spots, no walking, wandering or bars.
+    const walking = !lite && m.from !== undefined && now - m.t0 < m.dur
     const at = m.to
     const i = sprite.colors.indexOf(u.color)
     const k = u.main ? 1 : 0.8
     const busy = u.act !== 'idle'
     // Resting units stroll a loop of their own around their spot, its phase from the clock.
-    const stroll = !busy && !walking
+    const stroll = !lite && !busy && !walking
     let wander = ''
     let turn = ''
     if (stroll) {
@@ -239,32 +270,35 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
       strolls.push(`.w${name}{animation:${name} ${r1(secs)}s linear ${delay}s 1 both;--bob:bob .38s ease-in-out ${delay}s ${steps};--legA:leg .38s ease-in-out ${delay}s ${steps} alternate;--legB:leg .38s ease-in-out ${delay}s ${steps} alternate-reverse}`)
       walk = ` w${name}`
     }
-    const motion = ''
     const flip = walking && m.to.x < m.from!.x ? ' scale(-1 1)' : ''
     const face = `scale(${r1(s * (u.main ? 1 : SUB_K))})${flip}` // helpers drawn ~70% size; shown ~90%
     const ring = RING[walking ? 'idle' : u.act]
     const top = -(u.main ? 60 : 44 * SUB_K) * s - fs * 0.4
-    const tag = false // names live in the roster under the map
     const barW = (u.main ? 46 : 36) * s
-    out.push(`<g transform="translate(${r1(at.x)} ${r1(at.y)})" class="${walking ? 'walking' : ''}${walk}">${motion}${stroll ? `<g class="${wander}">` : ''}
-  <ellipse rx="${r1(24 * s * k)}" ry="${r1(9 * s * k)}" fill="${ring}" fill-opacity=".22" stroke="${ring}" stroke-width="${r1(2.2 * s)}" class="ring"/>
-  <g transform="${face}">${stroll ? `<g class="${turn}">` : ''}<use href="#u-${u.main ? 'm' : 's'}${i}"/>${walking || stroll ? '' : `<use href="#p-${u.act}"/>`}${stroll ? '</g>' : ''}</g>
-  ${tag ? `<text y="${r1(top - fs * 0.5)}" text-anchor="middle" class="lbl">${esc(u.label)}</text>` : ''}
-  ${stroll ? '' : `<g transform="translate(${r1(-barW / 2)} ${r1(top)})"><rect width="${r1(barW)}" height="${r1(3.2 * s)}" rx="${r1(1.6 * s)}" fill="#000" fill-opacity=".6"/>${busy && !walking ? `<svg width="${r1(barW)}" height="${r1(3.2 * s)}"><rect width="${r1(barW * 0.6)}" height="${r1(3.2 * s)}" rx="${r1(1.6 * s)}" fill="${ring}" class="bar"/></svg>` : `<rect width="${r1(barW)}" height="${r1(3.2 * s)}" rx="${r1(1.6 * s)}" fill="${walking ? '#ffffff' : '#9aa4b0'}" fill-opacity=".7"/>`}</g>`}
-${stroll ? '</g>' : ''}</g>`)
+    const mk = u.main ? 'm' : 's'
+    const ringId = `r${mk}${walking ? 'idle' : u.act}`
+    if (!pieces.has(ringId)) pieces.set(ringId, `<ellipse id="${ringId}" rx="${r1(24 * s * k)}" ry="${r1(9 * s * k)}" fill="${ring}" fill-opacity=".22" stroke="${ring}" stroke-width="${r1(2.2 * s)}" class="ring"/>`)
+    const barKind = busy && !walking ? u.act : walking ? 'walk' : 'rest'
+    const barId = `b${mk}${barKind}`
+    if (!stroll && !lite && !pieces.has(barId)) {
+      const h = r1(3.2 * s)
+      const fill = busy && !walking
+        ? `<svg width="${r1(barW)}" height="${h}"><rect width="${r1(barW * 0.6)}" height="${h}" rx="${r1(1.6 * s)}" fill="${ring}" class="bar"/></svg>`
+        : `<rect width="${r1(barW)}" height="${h}" rx="${r1(1.6 * s)}" fill="${walking ? '#ffffff' : '#9aa4b0'}" fill-opacity=".7"/>`
+      pieces.set(barId, `<g id="${barId}" transform="translate(${r1(-barW / 2)} ${r1(top)})"><rect width="${r1(barW)}" height="${h}" rx="${r1(1.6 * s)}" fill="#000" fill-opacity=".6"/>${fill}</g>`)
+    }
+    out.push(`<g transform="translate(${r1(at.x)} ${r1(at.y)})"${walking ? ` class="walking${walk}"` : ''}>${stroll ? `<g class="${wander}">` : ''}<use href="#${ringId}"/>`
+      + `<g transform="${face}">${stroll ? `<g class="${turn}">` : ''}<use href="#u-${mk}" class="c${i}"/>${walking || stroll ? '' : `<use href="#p-${u.act}"/>`}${stroll ? '</g>' : ''}</g>`
+      + `${stroll ? '</g>' : lite ? '' : `<use href="#${barId}"/>`}</g>`)
   }
+  if (pieces.size) out.push(`<defs>${[...pieces.values()].join('')}</defs>`)
   if (strolls.length) out.push(`<style>${STRIDES}${strolls.join('')}</style>`)
-  for (const [act, n] of overflow) {
-    const zn = theme.zones[act]
-    out.push(`<g transform="translate(${r1(zn.x + zn.rx + fs)} ${r1(zn.y)})"><circle r="${r1(fs * 1.2)}" fill="#000" fill-opacity=".7" stroke="${RING[act]}" stroke-width="${r1(fs / 6)}"/><text y="${r1(fs * 0.35)}" text-anchor="middle" class="zl">+${n}</text></g>`)
-  }
 
   // HUD: the top bar.
   const busy = units.filter(u => u.act !== 'idle').length
   const hud = `${theme.title}   ${houses.length} sessions   ${units.length} agents   ${busy} busy`
   const hw = hud.length * fs * 0.62 + fs * 2
   out.push(`<g><rect x="${r1(fs * 0.6)}" y="${r1(fs * 0.6)}" width="${r1(hw)}" height="${r1(fs * 2)}" rx="${r1(fs * 0.5)}" fill="#0b0f18" fill-opacity=".72" stroke="#ffffff" stroke-opacity=".25"/><text x="${r1(fs * 1.6)}" y="${r1(fs * 1.95)}" class="hud" style="white-space:pre">${esc(hud)}</text></g>`)
-  out.push('</svg>')
   // The roster: each session's team color and what each of its agents is doing where.
   const roster = houses.map(h => ({
     name: h.name,
@@ -274,5 +308,65 @@ ${stroll ? '</g>' : ''}</g>`)
       return { label: v.id === 'main' ? 'Claude' : v.label || v.type || 'agent', where: theme.zones[act].name, ring: RING[act] }
     }),
   }))
-  return { svg: out.join('\n'), width: Math.round(width), height, roster, legend: ACTIVITIES.map(a => ({ name: theme.zones[a].name, what: WHAT[a], ring: RING[a] })) }
+  const legend = ACTIVITIES.map(a => ({ name: theme.zones[a].name, what: WHAT[a], ring: RING[a] }))
+
+  // The command panel under the map: a card per session (its character, name, agents), the key at the right.
+  const pad = fs * 0.8
+  const fit = (t: string, w: number, k: number) => (t.length * fs * k > w ? `${t.slice(0, Math.max(1, Math.floor(w / (fs * k)) - 1))}…` : t)
+  const keyW = side ? fs * 20 : Math.min(MAP_W * 0.45, fs * 17)
+  const keyH = fs * (2.4 + legend.length * 1.55)
+  const leftW = side ? sideW - pad * 2 : showKey ? MAP_W - keyW - pad * 3 : MAP_W - pad * 2
+  const cols = side ? sideCols : Math.max(1, Math.floor(leftW / (fs * 15)))
+  const cw = (leftW - pad * (cols - 1)) / cols
+  const x0 = side ? MAP_W + pad : pad
+  const LINES = 4
+  const cards: string[] = []
+  let y0 = side ? pad : MAP_H + pad
+  let cardsBottom = y0
+  for (let r = 0; r * cols < roster.length; r++) {
+    const row = roster.slice(r * cols, r * cols + cols)
+    const rh = fs * (2.6 + 1.35 * Math.min(LINES + 1, Math.max(...row.map(c => Math.min(c.agents.length, LINES) + (c.agents.length > LINES ? 1 : 0)))))
+    row.forEach((c, j) => {
+      const x = x0 + j * (cw + pad)
+      const i = sprite.colors.indexOf(c.color)
+      const pr = fs * 1.35
+      const px = x + fs * 0.6 + pr
+      const py = y0 + fs * 0.55 + pr
+      const tx = px + pr + fs * 0.7
+      const tw = x + cw - tx - fs * 0.5
+      const id = `pc${r * cols + j}`
+      const lines = c.agents.slice(0, LINES).map((a, k) => {
+        const ly = y0 + fs * (2.75 + 1.35 * k)
+        const nameW = tw * 0.55
+        return `<circle cx="${r1(tx + fs * 0.3)}" cy="${r1(ly - fs * 0.3)}" r="${r1(fs * 0.28)}" fill="${a.ring}"/><text x="${r1(tx + fs * 0.85)}" y="${r1(ly)}" class="ca">${esc(fit(a.label, nameW, 0.5))}</text><text x="${r1(tx + tw)}" y="${r1(ly)}" text-anchor="end" class="cw">${esc(fit(a.where, tw - nameW - fs, 0.5))}</text>`
+      })
+      if (c.agents.length > LINES) lines.push(`<text x="${r1(tx + fs * 0.85)}" y="${r1(y0 + fs * (2.75 + 1.35 * LINES))}" class="cw">+${c.agents.length - LINES} more</text>`)
+      cards.push(`<g><rect x="${r1(x)}" y="${r1(y0)}" width="${r1(cw)}" height="${r1(rh)}" rx="${r1(fs * 0.5)}" fill="#151c2a" stroke="${c.color}" stroke-opacity=".55" stroke-width="${r1(fs / 8)}"/>`
+        + `<rect x="${r1(x)}" y="${r1(y0)}" width="${r1(fs * 0.3)}" height="${r1(rh)}" rx="${r1(fs * 0.15)}" fill="${c.color}"/>`
+        + `<clipPath id="${id}"><circle cx="${r1(px)}" cy="${r1(py)}" r="${r1(pr)}"/></clipPath>`
+        + `<circle cx="${r1(px)}" cy="${r1(py)}" r="${r1(pr)}" fill="${c.color}" fill-opacity=".28" stroke="${c.color}" stroke-width="${r1(fs / 7)}"/>`
+        + (i >= 0 ? `<g clip-path="url(#${id})"><use href="#u-m" class="c${i}" transform="translate(${r1(px)} ${r1(py + pr * 1.25)}) scale(${r1((pr * 2.4) / 60)})"/></g>` : '')
+        + `<text x="${r1(tx)}" y="${r1(y0 + fs * 1.45)}" class="cn">${esc(fit(c.name, tw, 0.58))}</text>`
+        + `${lines.join('')}</g>`)
+    })
+    y0 += rh + pad
+    cardsBottom = y0
+  }
+  // With the side column the key floats over the map's top-right corner, clear of every theme's zones.
+  const kx = MAP_W - keyW - pad
+  const ky = side ? pad : MAP_H + pad
+  const key = [`<rect x="${r1(kx)}" y="${r1(ky)}" width="${r1(keyW)}" height="${r1(keyH)}" rx="${r1(fs * 0.5)}" fill="#151c2a" fill-opacity="${side ? '.88' : '1'}" stroke="#c9a85a" stroke-opacity=".45" stroke-width="${r1(fs / 8)}"/><text x="${r1(kx + fs * 0.8)}" y="${r1(ky + fs * 1.5)}" class="kt">KEY</text>`]
+  legend.forEach((l, k) => {
+    const ly = ky + fs * (3.1 + 1.55 * k)
+    key.push(`<circle cx="${r1(kx + fs * 1.1)}" cy="${r1(ly - fs * 0.32)}" r="${r1(fs * 0.38)}" fill="${l.ring}" fill-opacity=".3" stroke="${l.ring}" stroke-width="${r1(fs / 7)}"/><text x="${r1(kx + fs * 1.9)}" y="${r1(ly)}" class="ca">${esc(fit(l.name, keyW * 0.5, 0.5))}</text><text x="${r1(kx + keyW - fs * 0.7)}" y="${r1(ly)}" text-anchor="end" class="cw">${esc(fit(l.what, keyW - fs * 2.6 - l.name.length * fs * 0.5 - fs, 0.45))}</text>`)
+  })
+  const vbh = Math.max(MAP_H, cardsBottom, side || !showKey ? 0 : ky + keyH + pad)
+  const edge = side
+    ? `<rect x="${MAP_W}" width="${r1(fs / 5)}" height="${r1(vbh)}" fill="#c9a85a" fill-opacity=".7"/>`
+    : `<rect y="${MAP_H}" width="${MAP_W}" height="${r1(fs / 5)}" fill="#c9a85a" fill-opacity=".7"/>`
+  out.push(`<g>${edge}${cards.join('')}${showKey ? key.join('') : ''}</g>`)
+  out.push('</svg>')
+  const pxh = Math.round(vbh * screen)
+  out[0] = out[0]!.replace('@PXH@', String(pxh)).replace('@VBH@', String(r1(vbh)))
+  return { svg: out.join('\n'), width: Math.round(width), height: pxh, roster, legend }
 }
