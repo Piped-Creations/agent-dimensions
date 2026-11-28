@@ -1,6 +1,6 @@
 {
-  "name": "agent-realm",
+  "name": "agent-village",
   "version": "0.1.0",
-  "description": "Watch every Claude Code session and its agents as little characters in a pixel world (crab beach, cozy town)",
+  "description": "Watch every Claude Code session and its agents as characters on an RTS-style map: tribe, office, space, pirates and more",
   "types": "./types/index.d.ts"
 }

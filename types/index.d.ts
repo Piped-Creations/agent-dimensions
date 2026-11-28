@@ -24,11 +24,13 @@ export type House = {
   villagers: Villager[]
   /** True when seen only through its transcript: the session isn't running this mod. */
   unmanaged?: boolean
+  /** When the session last started a turn or used a tool; absent or 0, never since it opened. */
+  active?: number
 }
 
 declare module 'claude-code' {
   interface PluginState {
-    'agent-realm': {
+    'agent-village': {
       houses: Shaped<House[]>
       theme: string
     }

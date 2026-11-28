@@ -9,6 +9,10 @@ import { BIG_MIN_COLS, bigLayout, drawBigTown } from './bigtown'
 import { drawEmoji, stepEmoji } from './emoji'
 import type { Walker as EmojiWalker } from './emoji'
 import { townSvg } from './svg'
+import { rtsOverlay } from './rts'
+import { RTS_THEMES } from './rts-themes'
+import { VMAPS } from './vmaps'
+import { spriteFor } from './sprites'
 
 // ===========================================================================
 // Which building a tool call sends an agent to.
@@ -32,16 +36,21 @@ function modeOf(place: Place): Mode {
   return place === 'home' ? 'idle' : place === 'library' || place === 'post' ? 'research' : 'work'
 }
 
+const REDRAW_MS = 2_000
+let lastRedraw = 0
 const STALE_MS = 3 * 60_000 // a mod session with no heartbeat this long has gone away
+const ACTIVE_MS = 15 * 60_000 // a session idle this long (or never used: spares, background) stays out of town
+// When this session last did something.
+let active = 0
 const GONE_MS = 30 * 60_000 // hide closed sessions quiet for longer than this
 const BUSY_MS = 30_000 // a transcript-only session written to this recently is busy
-const PANE = 'agent-realm'
+const PANE = 'agent-village'
 const MAIN = 'main'
 // The scene repaints in place (`$.ui.blit`) every frame.
 const FRAME_MS = 100
 
-const houses = atom({ plugin: 'agent-realm', key: 'houses' } as const, [], { shape: 'houses-3' })
-const themeRef = { plugin: 'agent-realm', key: 'theme' } as const
+const houses = atom({ plugin: 'agent-village', key: 'houses' } as const, [], { shape: 'houses-3' })
+const themeRef = { plugin: 'agent-village', key: 'theme' } as const
 
 // Themes share the walkers; each lays out its own map and draws it its own way.
 type Theme = {
@@ -64,7 +73,7 @@ const THEMES: Record<string, Theme> = {
 }
 // The emoji village is drawn as text, not a Raster.
 const EMOJI = 'village'
-const DEFAULT_THEME = EMOJI
+const DEFAULT_THEME = 'tribe'
 const TOWN = THEMES.town!
 
 // ===========================================================================
@@ -91,6 +100,7 @@ function villageDir() {
 }
 
 function setPlace(id: string, place: Place, label?: string, type?: string) {
+  active = Date.now()
   const old = villagers.get(id)
   if (old === undefined && label === undefined) return
   villagers.set(id, {
@@ -105,7 +115,7 @@ function setPlace(id: string, place: Place, label?: string, type?: string) {
 
 async function publish($: EngineInterface, ended = false) {
   if (me === undefined || home === '') return
-  me = { ...me, updated: Date.now(), ended, villagers: [...villagers.values()] }
+  me = { ...me, updated: Date.now(), ended, active, villagers: [...villagers.values()] }
   await $.fs.write(`${villageDir()}/${me.id}.json`, JSON.stringify(me))
 }
 
@@ -156,7 +166,7 @@ async function scanTranscripts($: EngineInterface) {
           crew.push({ id: a.name.slice(0, -6), label: 'crew', type: 'subagent', mode: 'work', place: 'hall', since: a.mtimeMs })
       }
       // An open session stays lit however long it has been idle.
-      found.push({ id, name: nameOf(cwd, id.slice(0, 8)), cwd, updated: isOpen ? now : f.mtimeMs, ended: !isOpen, villagers: crew, unmanaged: true })
+      found.push({ id, name: nameOf(cwd, id.slice(0, 8)), cwd, updated: isOpen ? now : f.mtimeMs, ended: !isOpen, active: f.mtimeMs, villagers: crew, unmanaged: true })
     }
   }
   lurkers = found
@@ -180,12 +190,17 @@ async function scan($: EngineInterface) {
     }
   }
   for (const l of lurkers) if (!byId.has(l.id)) byId.set(l.id, l)
-  // Closed sessions leave the town.
-  const found = [...byId.values()].filter(h => !isAsleep(h)).sort((a, b) => a.name.localeCompare(b.name))
+  // Closed sessions leave the town, and so do ones idle a while: only this one and those at work show.
+  const found = [...byId.values()]
+    .filter(h => !isAsleep(h) && (h.id === me?.id || now - (h.active ?? 0) < ACTIVE_MS))
+    .sort((a, b) => a.name.localeCompare(b.name))
   lastHouses = found
   const sig = JSON.stringify(found.map(h => [h.id, h.name, h.villagers.map(v => [v.id, v.label, v.mode, v.place])]))
   if (sig === lastSig) return
+  // At most one redraw every couple of seconds, showing the latest state.
+  if (now - lastRedraw < REDRAW_MS) return
   lastSig = sig
+  lastRedraw = now
   await update($, houses, () => found)
 }
 
@@ -276,7 +291,7 @@ export const register: Register = on => {
     await publish($)
     await scanTranscripts($)
     await scan($)
-    void $.ui.open({ id: PANE, title: 'Agent Town', columns: 200 })
+    void $.ui.open({ id: PANE, title: 'Agent Village', columns: 200 })
 
     return next(e)
   })
@@ -328,13 +343,25 @@ export const register: Register = on => {
 
   on('command.run', { command: 'village' }, async ($, e) => {
     const [word, name = ''] = String(e.args ?? '').trim().split(/\s+/)
+    if (word === 'animate') {
+      // Interactive SVGs animate on the desktop, but may not size to the pane: a switch to try it.
+      await $.store.set('animate', name !== 'off')
+      $.ui.invalidate('ui.render')
+      return { text: `Animation ${name !== 'off' ? 'on' : 'off'}.` }
+    }
+    if (word === 'themes' || word === 'help') {
+      const rtsList = RTS_THEMES.map(t => `  ${t.key.padEnd(9)} ${t.title}`).join('\n')
+      return { text: `Themes (/village theme <name>):\n${rtsList}\n  ${[EMOJI, ...Object.keys(THEMES)].join(', ')} (classic)\nAlso: /village animate on|off` }
+    }
     if (word === 'theme') {
-      if (!THEMES[name] && name !== EMOJI) return { text: `Themes: ${[EMOJI, ...Object.keys(THEMES)].join(', ')}` }
+      const rts = RTS_THEMES.find(t => t.key === name)
+      if (!THEMES[name] && name !== EMOJI && !rts)
+        return { text: `Themes: ${[...RTS_THEMES.map(t => t.key), EMOJI, ...Object.keys(THEMES)].join(', ')}` }
       await $.state.set(themeRef, name)
       await $.store.set('theme', name)
-      return { text: `Switched to ${THEMES[name]?.title ?? 'Emoji Village'}.` }
+      return { text: `Switched to ${rts?.title ?? THEMES[name]?.title ?? 'Emoji Village'}.` }
     }
-    await $.ui.open({ id: PANE, title: 'Agent Town', columns: 200 })
+    await $.ui.open({ id: PANE, title: 'Agent Village', columns: 200 })
     return { text: 'Agent town opened.' }
   })
 
@@ -352,7 +379,55 @@ export const register: Register = on => {
 
     let scene = null
     emojiShown = emoji && e.surface === 'terminal'
-    if (e.surface !== 'terminal') {
+    const rts = RTS_THEMES.find(t => t.key === themeName)
+    if (rts && e.surface !== 'terminal') {
+      const { Svg } = $.ui.resolve(e)
+      const vmap = VMAPS[rts.key]
+      // Redrawn at the pane's width whenever it changes, so the scene follows the pane.
+      const { svg, width, height, roster, legend } = rtsOverlay(rts, spriteFor(rts.key), list, Math.round((e.props.bodyColumns ?? 120) * 7.8), Date.now(), vmap)
+      const alt = `${rts.title}: ${crew.length} agents, ${busy} busy`
+      // A vector map is one SVG; otherwise the painted map as a picture with the units drawn over it.
+      const animate = (await $.store.get('animate').catch(() => false)) === true
+      // Interactive: drawn in a frame, so SMIL and CSS run; boxed to the picture's size in cells.
+      const units = animate ? (
+        <Box width={Math.round(width / 7.8)} height={Math.ceil(height / 18)}>
+          <Svg source={svg} width={width} height={height} alt={alt} isInteractive />
+        </Box>
+      ) : (
+        <Svg source={svg} width={width} height={height} alt={alt} />
+      )
+      const picture = units
+      scene = (
+        <Box flexDirection="column">
+          {picture}
+          <Box flexDirection="row">
+          <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+          {roster.map(r => (
+            <Text key={r.name} wrap="wrap">
+              <Text color={r.color}>● </Text>
+              <Text bold>{r.name}</Text>
+              {r.agents.map((ag, i) => (
+                <Text key={i}>
+                  <Text dimColor>{i === 0 ? '  ' : ' · '}</Text>
+                  {ag.label} <Text color={ag.ring}>{ag.where}</Text>
+                </Text>
+              ))}
+            </Text>
+          ))}
+          </Box>
+          {/* The key: what each place means. */}
+          <Box flexDirection="column" flexShrink={0} marginLeft={2}>
+            {legend.map(l => (
+              <Text key={l.name}>
+                <Text color={l.ring}>● {l.name}</Text> <Text dimColor>{l.what}</Text>
+              </Text>
+            ))}
+          </Box>
+          </Box>
+        </Box>
+      )
+      mounted = undefined
+    } else if (e.surface !== 'terminal') {
       // The desktop app and the editor get the illustrated town.
       const { Svg } = $.ui.resolve(e)
       // Sized to the pane: about 7.8px a column on the desktop.
@@ -377,7 +452,7 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column">
         <Text bold>
-          {e.surface !== 'terminal' ? '🏡 Agent Town' : emoji ? '🦉 Emoji Village' : th.title}{' '}
+          {e.surface !== 'terminal' ? (rts ? `⚔️ ${rts.title}` : '🏡 Agent Town') : emoji ? '🦉 Emoji Village' : th.title}{' '}
           <Text dimColor>
             {list.length} {emoji ? 'houses' : th.homes} · {crew.length} agents · {busy} busy
           </Text>
