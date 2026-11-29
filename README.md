@@ -61,8 +61,6 @@ In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add 
 | `/village` | Open the map |
 | `/village themes` | List the themes |
 | `/village theme <name>` | Switch theme, e.g. `/village theme dashboard` |
-| `/village fit on\|off` | Fit the whole scene (map, agent cards, key) to the pane. On by default |
 | `/village key on\|off` | Show or hide the key |
-| `/village animate on\|off` | Interactive mode. Off by default: it flashes on every update |
 
 The desktop app shows the RTS map. The terminal shows an emoji village.
