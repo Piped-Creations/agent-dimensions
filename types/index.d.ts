@@ -14,6 +14,11 @@ export type Villager = {
   since: number
   /** True while it is blocked on the person: a permission prompt or a question. */
   waiting?: boolean
+  /** A subagent's model and how full its context is (0 to 100), when known. */
+  model?: string
+  ctx?: number
+  /** Its latest line while working, e.g. "Editing rts.ts": `big` when it matters in a crowd. */
+  say?: { text: string; at: number; big: boolean }
 }
 
 /** One session's report, written by that session to `<home>/.claude/village/<sessionId>.json`. */
@@ -30,6 +35,22 @@ export type House = {
   active?: number
   /** Artifacts this session published, newest first: `by` is the villager that published it. */
   artifacts?: { title: string; url: string; at: number; by: string }[]
+  /** The main agent's character sheet: model, context, usage limits and cost. */
+  stats?: Stats
+}
+
+/** What a session's card shows as bars and numbers. Percents are 0 to 100. */
+export type Stats = {
+  model?: string
+  ctxUsed?: number
+  ctxTokens?: number
+  ctxWindow?: number
+  /** 5-hour and weekly usage limits, percent used (account-wide). */
+  fiveHour?: number
+  week?: number
+  usd?: number
+  /** Tokens worked through: input, output and cache writes. */
+  xp?: number
 }
 
 declare module 'claude-code' {

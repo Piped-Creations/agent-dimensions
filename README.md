@@ -74,6 +74,13 @@ claude plugin install agent-village --marketplace lookitstony/agent-village
 
 In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `lookitstony/agent-village`, then **Add plugin**.
 
+## Cards, chat and speech bubbles
+
+- **Speech bubbles:** agents say what they're doing as they work ("Editing rts.ts", "Googling …").
+- **Session cards:** each main agent gets a character sheet: model, level (from tokens worked), ❤ context left (drains past 200k), ⚡ 5-hour and ✦ weekly usage limits left, and 💰 estimated cost.
+- **Helper cards:** subagents get small dashed cards in their main agent's color, tagged with a class ([Scout], [Strategist], [Adventurer] …).
+- **Chat:** click **Claude 💬** on a card to see its last line and reply. Replies to your own session go in as your prompt; replies to another session arrive there as a message from this one.
+
 ## Use it
 
 | Command | What it does |
@@ -82,4 +89,6 @@ In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add 
 | `/village themes` | List the themes |
 | `/village theme <name>` | Switch theme, e.g. `/village theme dashboard` |
 | `/village key on\|off` | Show or hide the key |
+| `/village cards full\|basic` | Character-sheet cards, or basic ones |
+| `/village chat auto\|chatty\|normal\|quiet\|off` | How much agents say in speech bubbles (auto talks less in a crowd) |
 

@@ -3,6 +3,7 @@ import type { Line, Seg } from './emoji'
 import { ACTIVITY_OF, WHAT } from './rts-themes'
 import type { Activity, RtsTheme } from './rts-themes'
 import { hash, RING } from './rts'
+import { SAY_MS } from './say'
 import { spriteFor } from './sprites'
 
 // The terminal's picture of an RTS theme: one rounded panel per area, in the theme's names and icons,
@@ -38,7 +39,7 @@ const cut = (s: string, w: number) => {
 }
 const pad = (s: string, w: number) => s + ' '.repeat(Math.max(0, w - width(s)))
 
-type Agent = { name: string; color: string; busy: boolean; waiting: boolean; key: string }
+type Agent = { name: string; color: string; busy: boolean; waiting: boolean; key: string; say?: string }
 
 export function drawBoard(theme: RtsTheme, cols: number, rows: number, houses: readonly House[], frame: number): Line[] {
   const colors = spriteFor(theme.key).colors
@@ -50,7 +51,8 @@ export function drawBoard(theme: RtsTheme, cols: number, rows: number, houses: r
     for (const v of h.villagers) {
       const act = ACTIVITY_OF[v.place ?? 'home']
       const name = v.id === 'main' ? (houses.length > 1 ? h.name : 'Claude') : v.label || v.type || 'agent'
-      at.get(act)!.push({ name, color: teamOf(h), busy: act !== 'idle', waiting: !!v.waiting, key: `${h.id}:${v.id}` })
+      const fresh = v.say !== undefined && Date.now() - v.say.at < SAY_MS(v.say.big) * 2 ? v.say.text : undefined
+      at.get(act)!.push({ name, color: teamOf(h), busy: act !== 'idle', waiting: !!v.waiting, key: `${h.id}:${v.id}`, say: fresh })
       if (v.waiting) waiting.push(v.id === 'main' ? h.name : `${h.name} › ${name}`)
     }
   }
@@ -84,7 +86,9 @@ export function drawBoard(theme: RtsTheme, cols: number, rows: number, houses: r
           const nameW = inner - 2 - width(tag) - 1
           body = [
             { t: '● ', c: g.color },
-            { t: pad(cut(g.name, nameW), nameW), c: g.waiting ? AMBER : undefined, b: g.waiting },
+            ...(g.say && !g.waiting && width(g.name) + 4 < nameW
+              ? [{ t: g.name, c: undefined, b: false }, { t: pad(` · ${cut(g.say, nameW - width(g.name) - 3)}`, nameW - width(g.name)), d: true }]
+              : [{ t: pad(cut(g.name, nameW), nameW), c: g.waiting ? AMBER : undefined, b: g.waiting }]),
             { t: ` ${tag}`, c: g.waiting ? AMBER : g.busy ? ring : undefined, d: !g.busy && !g.waiting, b: g.waiting },
           ]
         }

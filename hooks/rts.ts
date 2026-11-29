@@ -1,5 +1,7 @@
 import type { House, Villager } from '../types'
 import { ACTIVITY_OF, WHAT } from './rts-themes'
+import { chatLevel, SAY_MS, speaks } from './say'
+import type { Chat } from './say'
 import type { Activity, RtsTheme, Zone } from './rts-themes'
 
 // The RTS look: a painted map (drawn beneath as a picture) and, over it, one SVG
@@ -126,7 +128,7 @@ type Unit = { key: string; house: House; v: Villager; act: Activity; color: stri
 /** The units over a theme's map, for a pane `width` px wide. */
 /** `map`: the theme's vector map, drawn beneath the units; absent, the units alone (over a picture). */
 /** `side`: the cards and key in a column at the map's right (wide panes) instead of under it. */
-export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly House[], width: number, now = Date.now(), map?: string, side = false, showKey = true, lite = false, room = 0) {
+export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly House[], width: number, now = Date.now(), map?: string, side = false, showKey = true, lite = false, room = 0, chat: Chat = 'auto', withCards = true) {
   // The side column is about 22 label-widths wide, and labels are sized for the screen: settle the two together.
   // Cards that don't fit the map's height in one column take more columns.
   let sideW = 0
@@ -203,6 +205,8 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
   .ring{animation:ring 2.4s ease-in-out infinite}
   .bar{animation:bar 1.4s linear infinite}
   .wb{animation:wb 1.1s ease-in-out infinite}
+  .say{font-size:${r1(fs * 1.08)}px;font-weight:600;fill:#1c2433}
+  @keyframes say{0%{opacity:0;transform:translateY(4px)}5%{opacity:1;transform:none}85%{opacity:1}100%{opacity:0}}
   @keyframes wb{50%{transform:translateY(-3px)}}
   @keyframes bob{50%{transform:translateY(-1.5px)}}
   @keyframes leg{from{transform:rotate(-24deg)}to{transform:rotate(24deg)}}
@@ -225,6 +229,14 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
 
   // Units, back to front.
   placed.sort((a, b) => a.m.to.y - b.m.to.y)
+  const level = chatLevel(chat, units.length)
+  const talkers = new Set(lite ? [] : placed
+    .filter(({ u }) => !placed.some(o => o.u.act === u.act && o.u.v.waiting) && speaks(level, u.main, u.v.say, now)) // a "!" in the area speaks for it
+    .sort((a, b) => b.u.v.say!.at - a.u.v.say!.at)
+    .filter(({ u }, k, all) => all.findIndex(o => o.u.act === u.act) === k) // the newest line in each area: bubbles don't pile up
+    .slice(0, 6)
+    .map(({ u }) => u.key))
+  const talk: string[] = []
   for (const { u, m } of placed) {
     // `lite` (a crowd too big to draw in full): units stand at their spots, no walking, wandering or bars.
     const walking = !lite && m.from !== undefined && now - m.t0 < m.dur
@@ -273,10 +285,26 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
       walk = ` w${name}`
     }
     const flip = walking && m.to.x < m.from!.x ? ' scale(-1 1)' : ''
+    const top = -(u.main ? 60 : 44 * SUB_K) * s - fs * 0.4
     const bubble = u.v.waiting ? 'wait' : u.house.artifacts?.some(a => a.by === u.v.id && now - a.at < 90_000) ? 'pub' : ''
+    // A speech bubble with its latest line, fading out on its own (CSS), so no redraw is needed to clear it.
+    if (talkers.has(u.key) && !bubble) {
+      const say = u.v.say!
+      const text = say.text
+      const tw = text.length * fs * 0.6 + fs * 1.3
+      const th = fs * 1.85
+      const bx = Math.max(-at.x + fs * 0.3, Math.min(MAP_W - at.x - tw - fs * 0.3, -tw / 2)) // kept on the map
+      const by = top - fs * 0.5 - th - fs * 0.5
+      const tip = Math.max(bx + fs * 0.6, Math.min(bx + tw - fs * 1.2, -fs * 0.3))
+      const cls = `s${hash(u.key).toString(36)}`
+      strolls.push(`.${cls}{animation:say ${SAY_MS(say.big) / 1000}s linear ${-r1((now - say.at) / 1000)}s 1 both}`)
+      talk.push(`<g transform="translate(${r1(at.x)} ${r1(at.y)})"><g class="${cls}"><path d="M${r1(tip)} ${r1(by + th - 1)}l${r1(fs * 0.3)} ${r1(fs * 0.55)}l${r1(fs * 0.45)} ${r1(-fs * 0.55)}z" fill="#fff" stroke="#1c2433" stroke-width="${r1(fs / 9)}"/>`
+        + `<rect x="${r1(bx)}" y="${r1(by)}" width="${r1(tw)}" height="${r1(th)}" rx="${r1(th / 2)}" fill="#fff" stroke="#1c2433" stroke-width="${r1(fs / 9)}"/>`
+        + `<rect x="${r1(tip + fs * 0.05)}" y="${r1(by + th - fs * 0.15)}" width="${r1(fs * 0.62)}" height="${r1(fs * 0.25)}" fill="#fff"/>`
+        + `<text x="${r1(bx + tw / 2)}" y="${r1(by + th * 0.68)}" text-anchor="middle" class="say">${esc(text)}</text></g></g>`)
+    }
     const face = `scale(${r1(s * (u.main ? 1 : SUB_K))})${flip}` // helpers drawn ~70% size; shown ~90%
     const ring = RING[walking ? 'idle' : u.act]
-    const top = -(u.main ? 60 : 44 * SUB_K) * s - fs * 0.4
     const barW = (u.main ? 46 : 36) * s
     const mk = u.main ? 'm' : 's'
     const ringId = `r${mk}${walking ? 'idle' : u.act}`
@@ -305,6 +333,7 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
       pieces.set('wait', `<g id="wait">${shape('#ffb020')}<text y="${r1(-b * 0.52)}" text-anchor="middle" font-size="${r1(b * 0.85)}" font-weight="800" fill="#1a1206">!</text></g>`)
     }
   }
+  out.push(...talk) // speech bubbles over every unit
   if (pieces.size) out.push(`<defs>${[...pieces.values()].join('')}</defs>`)
   if (strolls.length) out.push(`<style>${STRIDES}${strolls.join('')}</style>`)
 
@@ -315,7 +344,7 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
   const hw = hud.length * fs * 0.62 + fs * 2
   out.push(`<g><rect x="${r1(fs * 0.6)}" y="${r1(fs * 0.6)}" width="${r1(hw)}" height="${r1(fs * 2)}" rx="${r1(fs * 0.5)}" fill="#0b0f18" fill-opacity=".72" stroke="#ffffff" stroke-opacity=".25"/><text x="${r1(fs * 1.6)}" y="${r1(fs * 1.95)}" class="hud" style="white-space:pre">${esc(hud)}</text></g>`)
   // The roster: each session's team color and what each of its agents is doing where.
-  const roster = houses.map(h => ({
+  const roster = (withCards ? houses : []).map(h => ({ // without cards (the pane draws them), only the key
     name: h.name,
     color: sprite.colors[hash(h.id) % sprite.colors.length]!,
     agents: h.villagers.map(v => {
@@ -328,13 +357,15 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
   // The command panel under the map: a card per session (its character, name, agents), the key at the right.
   // A tall pane (room: its height in px) has space to spare under the map: the panel is drawn larger,
   // in a group scaled by k, and lists every agent that fits instead of four and "+n more".
-  const tall = !side && room > height * 1.6
+  const tall = withCards && !side && room > height * 1.6
+  // Without cards, or beside them, the key floats over the map's top-right corner.
+  const float = side || !withCards
   const k = tall ? 1.35 : 1
   const PW = MAP_W / k
   const PY = MAP_H / k
   const pad = fs * 0.8
   const fit = (t: string, w: number, k: number) => (t.length * fs * k > w ? `${t.slice(0, Math.max(1, Math.floor(w / (fs * k)) - 1))}…` : t)
-  const keyW = side ? fs * 20 : tall ? PW - pad * 2 : Math.min(PW * 0.45, fs * 17)
+  const keyW = float ? fs * 20 : tall ? PW - pad * 2 : Math.min(PW * 0.45, fs * 17)
   const keyH = fs * (2.4 + legend.length * 1.55)
   const leftW = side ? sideW - pad * 2 : showKey && !tall ? PW - keyW - pad * 3 : PW - pad * 2
   const cols = side ? sideCols : Math.max(1, Math.floor(leftW / (fs * 15)))
@@ -386,15 +417,15 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
     cardsBottom = y0
   }
   // With the side column the key floats over the map's top-right corner, clear of every theme's zones.
-  const kx = (side ? MAP_W : PW) - keyW - pad
-  const ky = side || tall ? pad + (tall ? PY : 0) : PY + pad
-  const key = [`<rect x="${r1(kx)}" y="${r1(ky)}" width="${r1(keyW)}" height="${r1(keyH)}" rx="${r1(fs * 0.5)}" fill="#151c2a" fill-opacity="${side ? '.88' : '1'}" stroke="#c9a85a" stroke-opacity=".45" stroke-width="${r1(fs / 8)}"/><text x="${r1(kx + fs * 0.8)}" y="${r1(ky + fs * 1.5)}" class="kt">KEY</text>`]
+  const kx = (float ? MAP_W : PW) - keyW - pad
+  const ky = float || tall ? pad + (tall ? PY : 0) : PY + pad
+  const key = [`<rect x="${r1(kx)}" y="${r1(ky)}" width="${r1(keyW)}" height="${r1(keyH)}" rx="${r1(fs * 0.5)}" fill="#151c2a" fill-opacity="${float ? '.88' : '1'}" stroke="#c9a85a" stroke-opacity=".45" stroke-width="${r1(fs / 8)}"/><text x="${r1(kx + fs * 0.8)}" y="${r1(ky + fs * 1.5)}" class="kt">KEY</text>`]
   legend.forEach((l, k) => {
     const ly = ky + fs * (3.1 + 1.55 * k)
     key.push(`<circle cx="${r1(kx + fs * 1.1)}" cy="${r1(ly - fs * 0.32)}" r="${r1(fs * 0.38)}" fill="${l.ring}" fill-opacity=".3" stroke="${l.ring}" stroke-width="${r1(fs / 7)}"/><text x="${r1(kx + fs * 1.9)}" y="${r1(ly)}" class="ca">${esc(fit(l.name, keyW * 0.5, 0.5))}</text><text x="${r1(kx + keyW - fs * 0.7)}" y="${r1(ly)}" text-anchor="end" class="cw">${esc(fit(l.what, keyW - fs * 2.6 - l.name.length * fs * 0.5 - fs, 0.45))}</text>`)
   })
-  const vbh = Math.max(MAP_H, cardsBottom * k, side || !showKey ? 0 : (ky + keyH + pad) * k)
-  const edge = side
+  const vbh = Math.max(MAP_H, withCards ? cardsBottom * k : 0, float || !showKey ? 0 : (ky + keyH + pad) * k)
+  const edge = !withCards ? '' : side
     ? `<rect x="${MAP_W}" width="${r1(fs / 5)}" height="${r1(vbh)}" fill="#c9a85a" fill-opacity=".7"/>`
     : `<rect y="${MAP_H}" width="${MAP_W}" height="${r1(fs / 5)}" fill="#c9a85a" fill-opacity=".7"/>`
   out.push(`<g>${edge}<g${k === 1 ? '' : ` transform="scale(${k})"`}>${cards.join('')}${showKey ? key.join('') : ''}</g></g>`)
@@ -402,4 +433,12 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
   const pxh = Math.round(vbh * screen)
   out[0] = out[0]!.replace('@PXH@', String(pxh)).replace('@VBH@', String(r1(vbh)))
   return { svg: out.join('\n'), width: Math.round(width), height: pxh, roster, legend }
+}
+
+/** A session's character as a small picture, in its team color: the portrait on its card. */
+export function portrait(sprite: Sprite, color: string, px = 40) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="-30 -66 60 60"><defs>${sprite.defs}</defs>`
+    + `<style>.tf{fill:${color}}.tf2{fill:${darker(color)}}.ts{stroke:${color}}.ts2{stroke:${darker(color)}}.tsc{stop-color:${color}}.tsc2{stop-color:${darker(color)}}</style>`
+    + `<circle cx="0" cy="-36" r="29" fill="${color}" fill-opacity=".25" stroke="${color}" stroke-width="2"/>`
+    + `<g transform="translate(0 -4) scale(1.05)">${teamify(sprite.main)}</g></svg>`
 }
