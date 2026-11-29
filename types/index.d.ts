@@ -28,6 +28,8 @@ export type House = {
   unmanaged?: boolean
   /** When the session last started a turn or used a tool; absent or 0, never since it opened. */
   active?: number
+  /** Artifacts this session published, newest first: `by` is the villager that published it. */
+  artifacts?: { title: string; url: string; at: number; by: string }[]
 }
 
 declare module 'claude-code' {

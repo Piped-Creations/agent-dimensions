@@ -98,6 +98,34 @@ const villagers = new Map<string, Villager>()
 const waiting = new Set<string>()
 // Tools that always wait for the person's answer.
 const ASKS = new Set(['AskUserQuestion', 'ExitPlanMode'])
+// Artifacts this session published, newest first.
+let artifacts: NonNullable<House['artifacts']> = []
+const ARTIFACT_URL = /https:\/\/claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9_-]+/
+
+/** A publish of the Artifact tool: its link and title join this session's artifacts. */
+async function noteArtifact($: EngineInterface, by: string, input: Record<string, unknown>, result: unknown) {
+  if ((input.action ?? 'publish') !== 'publish' || input.asset === true || input.type_url !== undefined) return
+  const url = JSON.stringify(result ?? '').match(ARTIFACT_URL)?.[0]
+  if (url === undefined) return
+  const file = typeof input.file_path === 'string' ? input.file_path : ''
+  const page = file ? String(await $.fs.read(file, { length: 8192 }).catch(() => '')) : ''
+  const title = (typeof input.title === 'string' && input.title)
+    || page.match(/<title>([^<]{1,80})<\/title>/i)?.[1]?.trim()
+    || file.replace(/\\/g, '/').split('/').pop()?.replace(/\.[a-z]+$/i, '')
+    || 'Artifact'
+  artifacts = [{ title, url, at: Date.now(), by }, ...artifacts.filter(a => a.url !== url)].slice(0, 12)
+  await publish($)
+}
+
+/** Every session's artifacts, newest first, with the session's name. */
+function published(list: readonly House[], n = 6) {
+  const seen = new Set<string>()
+  return list
+    .flatMap(h => (h.artifacts ?? []).map(a => ({ ...a, house: h.name })))
+    .sort((a, b) => b.at - a.at)
+    .filter(a => !seen.has(a.url) && seen.add(a.url))
+    .slice(0, n)
+}
 // Sessions seen through their transcripts only, refreshed less often.
 let lurkers: House[] = []
 const cwdCache = new Map<string, string>()
@@ -122,7 +150,7 @@ function setPlace(id: string, place: Place, label?: string, type?: string) {
 
 async function publish($: EngineInterface, ended = false) {
   if (me === undefined || home === '') return
-  me = { ...me, updated: Date.now(), ended, active, villagers: [...villagers.values()].map(v => (waiting.has(v.id) ? { ...v, waiting: true } : v)) }
+  me = { ...me, updated: Date.now(), ended, active, artifacts, villagers: [...villagers.values()].map(v => (waiting.has(v.id) ? { ...v, waiting: true } : v)) }
   await $.fs.write(`${villageDir()}/${me.id}.json`, JSON.stringify(me))
 }
 
@@ -202,7 +230,7 @@ async function scan($: EngineInterface) {
     .filter(h => !isAsleep(h) && (h.id === me?.id || now - (h.active ?? 0) < ACTIVE_MS))
     .sort((a, b) => a.name.localeCompare(b.name))
   lastHouses = found
-  const sig = JSON.stringify(found.map(h => [h.id, h.name, h.villagers.map(v => [v.id, v.label, v.mode, v.place, v.waiting])]))
+  const sig = JSON.stringify(found.map(h => [h.id, h.name, h.villagers.map(v => [v.id, v.label, v.mode, v.place, v.waiting]), h.artifacts?.map(a => a.url)]))
   if (sig === lastSig) return
   // At most one redraw every couple of seconds, showing the latest state.
   if (now - lastRedraw < REDRAW_MS) return
@@ -279,6 +307,12 @@ export const register: Register = on => {
     const id = await $.session.id()
     me = { id, name: nameOf(e.cwd, id.slice(0, 8)), cwd: e.cwd, updated: Date.now(), ended: false, villagers: [] }
     villagers.set(MAIN, { id: MAIN, label: 'Claude', type: 'main', mode: 'idle', place: 'home', since: Date.now() })
+    // A reload keeps what this session already published.
+    try {
+      artifacts = (JSON.parse(String(await $.fs.read(`${villageDir()}/${id}.json`))) as House).artifacts ?? []
+    } catch {
+      // first start: none yet
+    }
 
     // Recover agents already running (after a hot reload).
     for (const a of await $.agent.list().catch(() => [])) {
@@ -344,7 +378,9 @@ export const register: Register = on => {
       void publish($)
     }
     try {
-      return await next(e)
+      const r = await next(e)
+      if (String(e.tool) === 'Artifact' && 'result' in r) void noteArtifact($, id, e as unknown as Record<string, unknown>, r.result).catch(() => undefined)
+      return r
     } finally {
       if (waiting.delete(id)) void publish($)
     }
@@ -410,6 +446,21 @@ export const register: Register = on => {
     lastBodyRows = Math.min(256, (e.props.scroll?.bodyRows ?? 0) - 1)
     const crew = list.flatMap(house => house.villagers)
     const busy = crew.filter(v => v.mode !== 'idle').length
+    // Published artifacts: clickable links under the picture (outside it, so nothing reloads).
+    const arts = published(list)
+    const { Link } = $.ui.resolve(e)
+    const shelf = arts.length === 0 ? null : (
+      <Box key="shelf" flexDirection="column" marginTop={1}>
+        <Text bold>📌 Published</Text>
+        {arts.map(a => (
+          <Box key={a.url} flexDirection="row">
+            <Text>  🖼  </Text>
+            <Link href={a.url} label={a.title} />
+            <Text dimColor> · {a.house}</Text>
+          </Box>
+        ))}
+      </Box>
+    )
 
     let scene = null
     emojiShown = emoji && e.surface === 'terminal'
@@ -420,7 +471,7 @@ export const register: Register = on => {
       // Redrawn at the pane's width whenever it changes, so the scene follows the pane.
       const now = Date.now()
       const paneW = Math.round((e.props.bodyColumns ?? 120) * 7.8)
-      const maxH = ((e.props.scroll?.bodyRows ?? 0) - 2) * ROW_PX
+      const maxH = ((e.props.scroll?.bodyRows ?? 0) - 2 - (arts.length ? arts.length + 2 : 0)) * ROW_PX
       const fit = (await $.store.get('fit').catch(() => true)) !== false
       // A pane wider than the map's shape puts the cards and key at the side; a narrower one, underneath.
       const side = fit && maxH > 200 && paneW / maxH > MAP_W / MAP_H
@@ -448,6 +499,7 @@ export const register: Register = on => {
       scene = (
         <Box flexDirection="column">
           {picture}
+          {shelf}
         </Box>
       )
       mounted = undefined
@@ -463,11 +515,14 @@ export const register: Register = on => {
       const lines = rts
         ? drawBoard(rts, lastCols, lastBodyRows, list, Math.floor(frame / EMOJI_EVERY))
         : drawEmoji(lastCols, lastBodyRows, list, emojiWalkers, Math.floor(frame / EMOJI_EVERY))
-      scene = lines.map((l, i) => (
-        <Text key={i} wrap="truncate-end">
-          {l.length === 0 ? ' ' : l.map((sg, j) => <Text key={j} color={sg.c} bold={sg.b} dimColor={sg.d}>{sg.t}</Text>)}
-        </Text>
-      ))
+      scene = [
+        ...lines.map((l, i) => (
+          <Text key={i} wrap="truncate-end">
+            {l.length === 0 ? ' ' : l.map((sg, j) => <Text key={j} color={sg.c} bold={sg.b} dimColor={sg.d}>{sg.t}</Text>)}
+          </Text>
+        )),
+        shelf,
+      ]
       mounted = undefined
     } else if (e.surface === 'terminal') {
       const { Raster } = $.ui.resolve(e)

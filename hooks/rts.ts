@@ -273,6 +273,7 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
       walk = ` w${name}`
     }
     const flip = walking && m.to.x < m.from!.x ? ' scale(-1 1)' : ''
+    const bubble = u.v.waiting ? 'wait' : u.house.artifacts?.some(a => a.by === u.v.id && now - a.at < 90_000) ? 'pub' : ''
     const face = `scale(${r1(s * (u.main ? 1 : SUB_K))})${flip}` // helpers drawn ~70% size; shown ~90%
     const ring = RING[walking ? 'idle' : u.act]
     const top = -(u.main ? 60 : 44 * SUB_K) * s - fs * 0.4
@@ -292,11 +293,16 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
     out.push(`<g transform="translate(${r1(at.x)} ${r1(at.y)})"${walking ? ` class="walking${walk}"` : ''}>${stroll ? `<g class="${wander}">` : ''}<use href="#${ringId}"/>`
       + `<g transform="${face}">${stroll ? `<g class="${turn}">` : ''}<use href="#u-${mk}" class="c${i}"/>${walking || stroll ? '' : `<use href="#p-${u.act}" class="c${i}"/>`}${stroll ? '</g>' : ''}</g>`
       + `${stroll ? '</g>' : lite ? '' : `<use href="#${barId}"/>`}`
-      + `${u.v.waiting ? `<g transform="translate(0 ${r1(top - fs * 0.6)})"><use href="#wait" class="wb"/></g>` : ''}</g>`)
+      + `${bubble ? `<g transform="translate(0 ${r1(top - fs * 0.6)})"><use href="#${bubble}" class="wb"/></g>` : ''}</g>`)
     // Waiting for the person: an amber speech bubble with "!" over its head, bobbing.
-    if (u.v.waiting && !pieces.has('wait')) {
-      const b = fs * 2.1
-      pieces.set('wait', `<g id="wait"><path d="M${r1(-b * 0.55)} ${r1(-b * 1.3)}h${r1(b * 1.1)}a${r1(b * 0.3)} ${r1(b * 0.3)} 0 0 1 ${r1(b * 0.3)} ${r1(b * 0.3)}v${r1(b * 0.6)}a${r1(b * 0.3)} ${r1(b * 0.3)} 0 0 1 ${r1(-b * 0.3)} ${r1(b * 0.3)}h${r1(-b * 0.35)}l${r1(-b * 0.2)} ${r1(b * 0.3)}l${r1(-b * 0.2)} ${r1(-b * 0.3)}h${r1(-b * 0.35)}a${r1(b * 0.3)} ${r1(b * 0.3)} 0 0 1 ${r1(-b * 0.3)} ${r1(-b * 0.3)}v${r1(-b * 0.6)}a${r1(b * 0.3)} ${r1(b * 0.3)} 0 0 1 ${r1(b * 0.3)} ${r1(-b * 0.3)}z" fill="#ffb020" stroke="#1a1206" stroke-width="${r1(fs / 7)}"/><text y="${r1(-b * 0.52)}" text-anchor="middle" font-size="${r1(b * 0.85)}" font-weight="800" fill="#1a1206">!</text></g>`)
+    // Just published an artifact: a blue one with a little framed picture.
+    const b = fs * 2.1
+    const shape = (fill: string) => `<path d="M${r1(-b * 0.55)} ${r1(-b * 1.3)}h${r1(b * 1.1)}a${r1(b * 0.3)} ${r1(b * 0.3)} 0 0 1 ${r1(b * 0.3)} ${r1(b * 0.3)}v${r1(b * 0.6)}a${r1(b * 0.3)} ${r1(b * 0.3)} 0 0 1 ${r1(-b * 0.3)} ${r1(b * 0.3)}h${r1(-b * 0.35)}l${r1(-b * 0.2)} ${r1(b * 0.3)}l${r1(-b * 0.2)} ${r1(-b * 0.3)}h${r1(-b * 0.35)}a${r1(b * 0.3)} ${r1(b * 0.3)} 0 0 1 ${r1(-b * 0.3)} ${r1(-b * 0.3)}v${r1(-b * 0.6)}a${r1(b * 0.3)} ${r1(b * 0.3)} 0 0 1 ${r1(b * 0.3)} ${r1(-b * 0.3)}z" fill="${fill}" stroke="#1a1206" stroke-width="${r1(fs / 7)}"/>`
+    if (bubble === 'pub' && !pieces.has('pub')) {
+      pieces.set('pub', `<g id="pub">${shape('#4db3ff')}<rect x="${r1(-b * 0.42)}" y="${r1(-b * 1.12)}" width="${r1(b * 0.84)}" height="${r1(b * 0.62)}" rx="${r1(b * 0.06)}" fill="#fff" stroke="#1a1206" stroke-width="${r1(fs / 9)}"/><path d="M${r1(-b * 0.36)} ${r1(-b * 0.56)}l${r1(b * 0.24)} ${r1(-b * 0.3)}l${r1(b * 0.16)} ${r1(b * 0.18)}l${r1(b * 0.12)} ${r1(-b * 0.1)}l${r1(b * 0.22)} ${r1(b * 0.22)}z" fill="#2e9e5b"/><circle cx="${r1(b * 0.2)}" cy="${r1(-b * 0.96)}" r="${r1(b * 0.08)}" fill="#ffb020"/></g>`)
+    }
+    if (bubble === 'wait' && !pieces.has('wait')) {
+      pieces.set('wait', `<g id="wait">${shape('#ffb020')}<text y="${r1(-b * 0.52)}" text-anchor="middle" font-size="${r1(b * 0.85)}" font-weight="800" fill="#1a1206">!</text></g>`)
     }
   }
   if (pieces.size) out.push(`<defs>${[...pieces.values()].join('')}</defs>`)

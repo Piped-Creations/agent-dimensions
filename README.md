@@ -33,6 +33,10 @@ In a terminal, the same themes draw as a board of panels: one per area, in the t
 
 On the desktop map, an agent waiting on you gets an amber "!" bubble over its head.
 
+## Published artifacts
+
+When an agent publishes an artifact, it carries a blue picture bubble on the map for a minute or so, and the artifact joins a **📌 Published** list under the map (and under the terminal board): the newest six across your sessions, each a link that opens it.
+
 ## Install it with your agent
 
 Paste this into Claude Code:
