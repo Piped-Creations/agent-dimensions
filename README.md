@@ -17,6 +17,14 @@ Switch with `/village theme <name>`.
 | **Medieval** (`medieval`)<br><img src="screenshots/medieval.jpg" width="420"> | **Reef** (`reef`)<br><img src="screenshots/reef.jpg" width="420"> |
 | **Pirates** (`pirates`)<br><img src="screenshots/pirates.jpg" width="420"> |  |
 
+## Where it works
+
+| Where | What you get |
+|---|---|
+| Claude Code desktop app (Code tab) | The full map, with every theme in this README |
+| Claude Code in a terminal | A simpler emoji village in a side pane |
+| VS Code extension, mobile, claude.ai | Not supported: they don't show mod panes |
+
 ## Install it with your agent
 
 Paste this into Claude Code:
@@ -63,4 +71,3 @@ In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add 
 | `/village theme <name>` | Switch theme, e.g. `/village theme dashboard` |
 | `/village key on\|off` | Show or hide the key |
 
-The desktop app shows the RTS map. The terminal shows an emoji village.
