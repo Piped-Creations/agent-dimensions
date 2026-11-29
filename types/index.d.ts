@@ -12,6 +12,8 @@ export type Villager = {
   /** Absent in reports from older versions of the mod: derived from `mode`. */
   place?: Place
   since: number
+  /** True while it is blocked on the person: a permission prompt or a question. */
+  waiting?: boolean
 }
 
 /** One session's report, written by that session to `<home>/.claude/village/<sessionId>.json`. */

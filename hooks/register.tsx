@@ -6,6 +6,7 @@ import { drawTown, encode, layout, stepWalkers, syncWalkers } from './town'
 import type { Canvas, Layout, Walker } from './town'
 import { drawBeach } from './beach'
 import { BIG_MIN_COLS, bigLayout, drawBigTown } from './bigtown'
+import { drawBoard } from './board'
 import { drawEmoji, stepEmoji } from './emoji'
 import type { Walker as EmojiWalker } from './emoji'
 import { townSvg } from './svg'
@@ -93,6 +94,10 @@ let mapKind = ''
 let home = ''
 let me: House | undefined
 const villagers = new Map<string, Villager>()
+// Agents blocked on the person (a permission prompt or a question), by villager id.
+const waiting = new Set<string>()
+// Tools that always wait for the person's answer.
+const ASKS = new Set(['AskUserQuestion', 'ExitPlanMode'])
 // Sessions seen through their transcripts only, refreshed less often.
 let lurkers: House[] = []
 const cwdCache = new Map<string, string>()
@@ -117,7 +122,7 @@ function setPlace(id: string, place: Place, label?: string, type?: string) {
 
 async function publish($: EngineInterface, ended = false) {
   if (me === undefined || home === '') return
-  me = { ...me, updated: Date.now(), ended, active, villagers: [...villagers.values()] }
+  me = { ...me, updated: Date.now(), ended, active, villagers: [...villagers.values()].map(v => (waiting.has(v.id) ? { ...v, waiting: true } : v)) }
   await $.fs.write(`${villageDir()}/${me.id}.json`, JSON.stringify(me))
 }
 
@@ -197,7 +202,7 @@ async function scan($: EngineInterface) {
     .filter(h => !isAsleep(h) && (h.id === me?.id || now - (h.active ?? 0) < ACTIVE_MS))
     .sort((a, b) => a.name.localeCompare(b.name))
   lastHouses = found
-  const sig = JSON.stringify(found.map(h => [h.id, h.name, h.villagers.map(v => [v.id, v.label, v.mode, v.place])]))
+  const sig = JSON.stringify(found.map(h => [h.id, h.name, h.villagers.map(v => [v.id, v.label, v.mode, v.place, v.waiting])]))
   if (sig === lastSig) return
   // At most one redraw every couple of seconds, showing the latest state.
   if (now - lastRedraw < REDRAW_MS) return
@@ -317,6 +322,7 @@ export const register: Register = on => {
 
   on('turn.start', async ($, e, next) => {
     const id = e.agentId ?? MAIN
+    waiting.delete(id)
     const v = villagers.get(id)
     if (v !== undefined && v.place === 'home') setPlace(id, 'hall')
     void publish($)
@@ -332,6 +338,21 @@ export const register: Register = on => {
       setPlace(id, place)
       if (v.place !== place) void publish($)
     }
+    // A question waits for the person until it is answered; so does a permission prompt (classic.PermissionRequest).
+    if (ASKS.has(String(e.tool))) {
+      waiting.add(id)
+      void publish($)
+    }
+    try {
+      return await next(e)
+    } finally {
+      if (waiting.delete(id)) void publish($)
+    }
+  })
+
+  on('classic.PermissionRequest', async ($, e, next) => {
+    waiting.add(e.agent_id ?? MAIN)
+    void publish($)
     return next(e)
   })
 
@@ -438,7 +459,10 @@ export const register: Register = on => {
       scene = <Svg source={svg} width={width} height={height} alt={`Agent town: ${list.length} houses, ${busy} agents busy`} />
       mounted = undefined
     } else if (emoji) {
-      const lines = drawEmoji(lastCols, lastBodyRows, list, emojiWalkers, Math.floor(frame / EMOJI_EVERY))
+      // An RTS theme in the terminal is its board of panels; the classic emoji village otherwise.
+      const lines = rts
+        ? drawBoard(rts, lastCols, lastBodyRows, list, Math.floor(frame / EMOJI_EVERY))
+        : drawEmoji(lastCols, lastBodyRows, list, emojiWalkers, Math.floor(frame / EMOJI_EVERY))
       scene = lines.map((l, i) => (
         <Text key={i} wrap="truncate-end">
           {l.length === 0 ? ' ' : l.map((sg, j) => <Text key={j} color={sg.c} bold={sg.b} dimColor={sg.d}>{sg.t}</Text>)}
@@ -455,9 +479,9 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column">
         <Text bold>
-          {e.surface !== 'terminal' ? (rts ? `⚔️ ${rts.title}` : '🏡 Agent Town') : emoji ? '🦉 Emoji Village' : th.title}{' '}
+          {rts ? `⚔️ ${rts.title}` : e.surface !== 'terminal' ? '🏡 Agent Town' : emoji ? '🦉 Emoji Village' : th.title}{' '}
           <Text dimColor>
-            {list.length} {emoji ? 'houses' : th.homes} · {crew.length} agents · {busy} busy
+            {list.length} {rts ? 'sessions' : emoji ? 'houses' : th.homes} · {crew.length} agents · {busy} busy
           </Text>
         </Text>
         {scene}

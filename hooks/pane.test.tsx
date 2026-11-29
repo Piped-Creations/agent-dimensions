@@ -22,8 +22,9 @@ const PANE = {
 test('the town draws on every surface', async $ => {
   for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
-    expect((await ui.find({ type: 'Text', text: surface === 'terminal' ? /Emoji Village/ : /Tribe/ }))?.text).toMatch(/0 houses/)
-    expect(await ui.find(surface === 'terminal' ? { type: 'Text', text: /Library/ } : { type: 'Svg' })).toBeDefined()
+    expect((await ui.find({ type: 'Text', text: /Tribe/ }))?.text).toMatch(/0 sessions/)
+    // The terminal draws the theme's board of panels; the other surfaces the map.
+    expect(await ui.find(surface === 'terminal' ? { type: 'Text', text: /Painted cave/ } : { type: 'Svg' })).toBeDefined()
     await ui.unmount()
   }
 })

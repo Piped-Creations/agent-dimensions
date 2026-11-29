@@ -22,8 +22,16 @@ Switch with `/village theme <name>`.
 | Where | What you get |
 |---|---|
 | Claude Code desktop app (Code tab) | The full map, with every theme in this README |
-| Claude Code in a terminal | A simpler emoji village in a side pane |
+| Claude Code in a terminal | Terminal mode: a themed board of panels (see below) |
 | VS Code extension, mobile, claude.ai | Not supported: they don't show mod panes |
+
+## Terminal mode
+
+In a terminal, the same themes draw as a board of panels: one per area, in the theme's names and icons, with each agent in its session's color. Busy agents spin, resting ones show `zz`, and any agent waiting on you (a permission prompt or a question) is flagged in amber at the top.
+
+<img src="screenshots/terminal.png" width="640" alt="Terminal mode: the Medieval theme as six panels">
+
+On the desktop map, an agent waiting on you gets an amber "!" bubble over its head.
 
 ## Install it with your agent
 

@@ -23,7 +23,7 @@ export type Sprite = {
   colors: string[]
 }
 
-const RING: Record<Activity, string> = {
+export const RING: Record<Activity, string> = {
   read: '#3bb8ff',
   edit: '#3bff6e',
   run: '#ff8a3b',
@@ -32,7 +32,7 @@ const RING: Record<Activity, string> = {
   idle: '#9aa4b0',
 }
 
-const hash = (s: string) => {
+export const hash = (s: string) => {
   let h = 2166136261
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
   return h >>> 0
@@ -202,6 +202,8 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
   .act{transform-box:fill-box;transform-origin:center bottom;animation:act .9s ease-in-out infinite}
   .ring{animation:ring 2.4s ease-in-out infinite}
   .bar{animation:bar 1.4s linear infinite}
+  .wb{animation:wb 1.1s ease-in-out infinite}
+  @keyframes wb{50%{transform:translateY(-3px)}}
   @keyframes bob{50%{transform:translateY(-1.5px)}}
   @keyframes leg{from{transform:rotate(-24deg)}to{transform:rotate(24deg)}}
   @keyframes act{50%{transform:rotate(-12deg) translateY(-1px)}}
@@ -231,7 +233,7 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
     const k = u.main ? 1 : 0.8
     const busy = u.act !== 'idle'
     // Resting units stroll a loop of their own around their spot, its phase from the clock.
-    const stroll = !lite && !busy && !walking
+    const stroll = !lite && !busy && !walking && !u.v.waiting
     let wander = ''
     let turn = ''
     if (stroll) {
@@ -289,14 +291,21 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
     }
     out.push(`<g transform="translate(${r1(at.x)} ${r1(at.y)})"${walking ? ` class="walking${walk}"` : ''}>${stroll ? `<g class="${wander}">` : ''}<use href="#${ringId}"/>`
       + `<g transform="${face}">${stroll ? `<g class="${turn}">` : ''}<use href="#u-${mk}" class="c${i}"/>${walking || stroll ? '' : `<use href="#p-${u.act}" class="c${i}"/>`}${stroll ? '</g>' : ''}</g>`
-      + `${stroll ? '</g>' : lite ? '' : `<use href="#${barId}"/>`}</g>`)
+      + `${stroll ? '</g>' : lite ? '' : `<use href="#${barId}"/>`}`
+      + `${u.v.waiting ? `<g transform="translate(0 ${r1(top - fs * 0.6)})"><use href="#wait" class="wb"/></g>` : ''}</g>`)
+    // Waiting for the person: an amber speech bubble with "!" over its head, bobbing.
+    if (u.v.waiting && !pieces.has('wait')) {
+      const b = fs * 2.1
+      pieces.set('wait', `<g id="wait"><path d="M${r1(-b * 0.55)} ${r1(-b * 1.3)}h${r1(b * 1.1)}a${r1(b * 0.3)} ${r1(b * 0.3)} 0 0 1 ${r1(b * 0.3)} ${r1(b * 0.3)}v${r1(b * 0.6)}a${r1(b * 0.3)} ${r1(b * 0.3)} 0 0 1 ${r1(-b * 0.3)} ${r1(b * 0.3)}h${r1(-b * 0.35)}l${r1(-b * 0.2)} ${r1(b * 0.3)}l${r1(-b * 0.2)} ${r1(-b * 0.3)}h${r1(-b * 0.35)}a${r1(b * 0.3)} ${r1(b * 0.3)} 0 0 1 ${r1(-b * 0.3)} ${r1(-b * 0.3)}v${r1(-b * 0.6)}a${r1(b * 0.3)} ${r1(b * 0.3)} 0 0 1 ${r1(b * 0.3)} ${r1(-b * 0.3)}z" fill="#ffb020" stroke="#1a1206" stroke-width="${r1(fs / 7)}"/><text y="${r1(-b * 0.52)}" text-anchor="middle" font-size="${r1(b * 0.85)}" font-weight="800" fill="#1a1206">!</text></g>`)
+    }
   }
   if (pieces.size) out.push(`<defs>${[...pieces.values()].join('')}</defs>`)
   if (strolls.length) out.push(`<style>${STRIDES}${strolls.join('')}</style>`)
 
   // HUD: the top bar.
   const busy = units.filter(u => u.act !== 'idle').length
-  const hud = `${theme.title}   ${houses.length} sessions   ${units.length} agents   ${busy} busy`
+  const asking = units.filter(u => u.v.waiting).length
+  const hud = `${theme.title}   ${houses.length} sessions   ${units.length} agents   ${busy} busy${asking ? `   ${asking} waiting for you` : ''}`
   const hw = hud.length * fs * 0.62 + fs * 2
   out.push(`<g><rect x="${r1(fs * 0.6)}" y="${r1(fs * 0.6)}" width="${r1(hw)}" height="${r1(fs * 2)}" rx="${r1(fs * 0.5)}" fill="#0b0f18" fill-opacity=".72" stroke="#ffffff" stroke-opacity=".25"/><text x="${r1(fs * 1.6)}" y="${r1(fs * 1.95)}" class="hud" style="white-space:pre">${esc(hud)}</text></g>`)
   // The roster: each session's team color and what each of its agents is doing where.
@@ -305,7 +314,7 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
     color: sprite.colors[hash(h.id) % sprite.colors.length]!,
     agents: h.villagers.map(v => {
       const act = ACTIVITY_OF[v.place ?? 'home']
-      return { label: v.id === 'main' ? 'Claude' : v.label || v.type || 'agent', where: theme.zones[act].name, ring: RING[act] }
+      return { label: v.id === 'main' ? 'Claude' : v.label || v.type || 'agent', where: v.waiting ? 'you!' : theme.zones[act].name, ring: v.waiting ? '#ffb020' : RING[act], waiting: !!v.waiting }
     }),
   }))
   const legend = ACTIVITIES.map(a => ({ name: theme.zones[a].name, what: WHAT[a], ring: RING[a] }))
@@ -356,7 +365,7 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
       const lines = c.agents.slice(0, LINES).map((a, k) => {
         const ly = y0 + fs * (2.75 + 1.35 * k)
         const nameW = tw * 0.55
-        return `<circle cx="${r1(tx + fs * 0.3)}" cy="${r1(ly - fs * 0.3)}" r="${r1(fs * 0.28)}" fill="${a.ring}"/><text x="${r1(tx + fs * 0.85)}" y="${r1(ly)}" class="ca">${esc(fit(a.label, nameW, 0.5))}</text><text x="${r1(tx + tw)}" y="${r1(ly)}" text-anchor="end" class="cw">${esc(fit(a.where, tw - nameW - fs, 0.5))}</text>`
+        return `<circle cx="${r1(tx + fs * 0.3)}" cy="${r1(ly - fs * 0.3)}" r="${r1(fs * 0.28)}" fill="${a.ring}"/><text x="${r1(tx + fs * 0.85)}" y="${r1(ly)}" class="ca">${esc(fit(a.label, nameW, 0.5))}</text><text x="${r1(tx + tw)}" y="${r1(ly)}" text-anchor="end" class="cw"${a.waiting ? ' style="fill:#ffb020;font-weight:700"' : ''}>${esc(fit(a.where, tw - nameW - fs, 0.5))}</text>`
       })
       if (c.agents.length > LINES) lines.push(`<text x="${r1(tx + fs * 0.85)}" y="${r1(y0 + fs * (2.75 + 1.35 * LINES))}" class="cw">+${c.agents.length - LINES} more</text>`)
       cards.push(`<g><rect x="${r1(x)}" y="${r1(y0)}" width="${r1(cw)}" height="${r1(rh)}" rx="${r1(fs * 0.5)}" fill="#151c2a" stroke="${c.color}" stroke-opacity=".55" stroke-width="${r1(fs / 8)}"/>`
