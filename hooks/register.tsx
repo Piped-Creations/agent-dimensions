@@ -404,13 +404,13 @@ export const register: Register = on => {
       // A pane wider than the map's shape puts the cards and key at the side; a narrower one, underneath.
       const side = fit && maxH > 200 && paneW / maxH > MAP_W / MAP_H
       const showKey = (await $.store.get('key').catch(() => true)) !== false
-      const draw = (w: number) => rtsOverlay(rts, spriteFor(rts.key), list, w, now, vmap, side, showKey)
+      const draw = (w: number) => rtsOverlay(rts, spriteFor(rts.key), list, w, now, vmap, side, showKey, false, fit ? maxH : 0)
       let drawn = draw(paneW)
       // Too tall for the pane: narrow it until the cards and key fit under the map (the panel reflows, so twice).
       for (let i = 0; fit && maxH > 200 && drawn.height > maxH && i < 2; i++) drawn = draw(Math.floor((drawn.width * maxH) / drawn.height))
       // Past the pane's limit the picture would not show at all: draw the crowd lighter, then without scenery.
-      if (drawn.svg.length > SVG_MAX) drawn = rtsOverlay(rts, spriteFor(rts.key), list, drawn.width, now, vmap, side, showKey, true)
-      if (drawn.svg.length > SVG_MAX) drawn = rtsOverlay(rts, spriteFor(rts.key), list, drawn.width, now, undefined, side, showKey, true)
+      if (drawn.svg.length > SVG_MAX) drawn = rtsOverlay(rts, spriteFor(rts.key), list, drawn.width, now, vmap, side, showKey, true, fit ? maxH : 0)
+      if (drawn.svg.length > SVG_MAX) drawn = rtsOverlay(rts, spriteFor(rts.key), list, drawn.width, now, undefined, side, showKey, true, fit ? maxH : 0)
       const { svg, width, height } = drawn
       const alt = `${rts.title}: ${crew.length} agents, ${busy} busy`
       // A vector map is one SVG; otherwise the painted map as a picture with the units drawn over it.

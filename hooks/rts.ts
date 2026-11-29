@@ -126,7 +126,7 @@ type Unit = { key: string; house: House; v: Villager; act: Activity; color: stri
 /** The units over a theme's map, for a pane `width` px wide. */
 /** `map`: the theme's vector map, drawn beneath the units; absent, the units alone (over a picture). */
 /** `side`: the cards and key in a column at the map's right (wide panes) instead of under it. */
-export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly House[], width: number, now = Date.now(), map?: string, side = false, showKey = true, lite = false) {
+export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly House[], width: number, now = Date.now(), map?: string, side = false, showKey = true, lite = false, room = 0) {
   // The side column is about 22 label-widths wide, and labels are sized for the screen: settle the two together.
   // Cards that don't fit the map's height in one column take more columns.
   let sideW = 0
@@ -138,7 +138,7 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
   }
   const VB_W = MAP_W + sideW
   const screen = width / VB_W // screen px per map px
-  const s = Math.max(0.8, Math.min(2.4, 36 / (56 * screen))) // unit scale: about 36 px tall on screen
+  const s = Math.max(1, Math.min(2.4, 36 / (56 * screen))) // unit scale: about 36 px tall on screen, never smaller than the maps are built for (56)
   const fs = Math.max(11, 11 / screen) // label font, map units
   const height = Math.round(MAP_H * screen)
 
@@ -181,7 +181,7 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
   const used = [...new Set(placed.map(p => p.u.color))]
   const symbols = [`<g id="u-m">${teamify(sprite.main)}</g>`, `<g id="u-s">${teamify(sprite.sub)}</g>`]
   const teams = used.map(c => `.c${sprite.colors.indexOf(c)}{--c:${c};--c2:${darker(c)}}`).join('')
-  const props = ACTIVITIES.map(a => `<g id="p-${a}">${sprite.props[a]}</g>`)
+  const props = ACTIVITIES.map(a => `<g id="p-${a}">${teamify(sprite.props[a])}</g>`) // team paint comes from the unit's --c, like the characters
 
   const out: string[] = []
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(width)}" height="@PXH@" viewBox="0 0 ${r1(VB_W)} @VBH@" font-family="Segoe UI, system-ui, sans-serif">
@@ -288,7 +288,7 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
       pieces.set(barId, `<g id="${barId}" transform="translate(${r1(-barW / 2)} ${r1(top)})"><rect width="${r1(barW)}" height="${h}" rx="${r1(1.6 * s)}" fill="#000" fill-opacity=".6"/>${fill}</g>`)
     }
     out.push(`<g transform="translate(${r1(at.x)} ${r1(at.y)})"${walking ? ` class="walking${walk}"` : ''}>${stroll ? `<g class="${wander}">` : ''}<use href="#${ringId}"/>`
-      + `<g transform="${face}">${stroll ? `<g class="${turn}">` : ''}<use href="#u-${mk}" class="c${i}"/>${walking || stroll ? '' : `<use href="#p-${u.act}"/>`}${stroll ? '</g>' : ''}</g>`
+      + `<g transform="${face}">${stroll ? `<g class="${turn}">` : ''}<use href="#u-${mk}" class="c${i}"/>${walking || stroll ? '' : `<use href="#p-${u.act}" class="c${i}"/>`}${stroll ? '</g>' : ''}</g>`
       + `${stroll ? '</g>' : lite ? '' : `<use href="#${barId}"/>`}</g>`)
   }
   if (pieces.size) out.push(`<defs>${[...pieces.values()].join('')}</defs>`)
@@ -311,17 +311,35 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
   const legend = ACTIVITIES.map(a => ({ name: theme.zones[a].name, what: WHAT[a], ring: RING[a] }))
 
   // The command panel under the map: a card per session (its character, name, agents), the key at the right.
+  // A tall pane (room: its height in px) has space to spare under the map: the panel is drawn larger,
+  // in a group scaled by k, and lists every agent that fits instead of four and "+n more".
+  const tall = !side && room > height * 1.6
+  const k = tall ? 1.35 : 1
+  const PW = MAP_W / k
+  const PY = MAP_H / k
   const pad = fs * 0.8
   const fit = (t: string, w: number, k: number) => (t.length * fs * k > w ? `${t.slice(0, Math.max(1, Math.floor(w / (fs * k)) - 1))}…` : t)
-  const keyW = side ? fs * 20 : Math.min(MAP_W * 0.45, fs * 17)
+  const keyW = side ? fs * 20 : tall ? PW - pad * 2 : Math.min(PW * 0.45, fs * 17)
   const keyH = fs * (2.4 + legend.length * 1.55)
-  const leftW = side ? sideW - pad * 2 : showKey ? MAP_W - keyW - pad * 3 : MAP_W - pad * 2
+  const leftW = side ? sideW - pad * 2 : showKey && !tall ? PW - keyW - pad * 3 : PW - pad * 2
   const cols = side ? sideCols : Math.max(1, Math.floor(leftW / (fs * 15)))
   const cw = (leftW - pad * (cols - 1)) / cols
   const x0 = side ? MAP_W + pad : pad
-  const LINES = 4
+  // Tall: the key sits on top, full width, and the cards list as many agents as the pane has room for.
+  const keyBand = tall && showKey ? keyH + pad : 0
+  const rowH = (L: number) => (r: number) => {
+    const row = roster.slice(r * cols, r * cols + cols)
+    return fs * (2.6 + 1.35 * Math.min(L + 1, Math.max(...row.map(c => Math.min(c.agents.length, L) + (c.agents.length > L ? 1 : 0))))) + pad
+  }
+  const panelH = (L: number) => Array.from({ length: Math.ceil(roster.length / cols) }, (_, r) => rowH(L)(r)).reduce((a, b) => a + b, 0)
+  let LINES = 4
+  if (tall) {
+    const avail = room / screen / k - PY - pad - keyBand
+    const most = Math.max(0, ...roster.map(c => c.agents.length))
+    while (LINES < most && panelH(LINES + 1) <= avail) LINES++
+  }
   const cards: string[] = []
-  let y0 = side ? pad : MAP_H + pad
+  let y0 = side ? pad : PY + pad + keyBand
   let cardsBottom = y0
   for (let r = 0; r * cols < roster.length; r++) {
     const row = roster.slice(r * cols, r * cols + cols)
@@ -353,18 +371,18 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
     cardsBottom = y0
   }
   // With the side column the key floats over the map's top-right corner, clear of every theme's zones.
-  const kx = MAP_W - keyW - pad
-  const ky = side ? pad : MAP_H + pad
+  const kx = (side ? MAP_W : PW) - keyW - pad
+  const ky = side || tall ? pad + (tall ? PY : 0) : PY + pad
   const key = [`<rect x="${r1(kx)}" y="${r1(ky)}" width="${r1(keyW)}" height="${r1(keyH)}" rx="${r1(fs * 0.5)}" fill="#151c2a" fill-opacity="${side ? '.88' : '1'}" stroke="#c9a85a" stroke-opacity=".45" stroke-width="${r1(fs / 8)}"/><text x="${r1(kx + fs * 0.8)}" y="${r1(ky + fs * 1.5)}" class="kt">KEY</text>`]
   legend.forEach((l, k) => {
     const ly = ky + fs * (3.1 + 1.55 * k)
     key.push(`<circle cx="${r1(kx + fs * 1.1)}" cy="${r1(ly - fs * 0.32)}" r="${r1(fs * 0.38)}" fill="${l.ring}" fill-opacity=".3" stroke="${l.ring}" stroke-width="${r1(fs / 7)}"/><text x="${r1(kx + fs * 1.9)}" y="${r1(ly)}" class="ca">${esc(fit(l.name, keyW * 0.5, 0.5))}</text><text x="${r1(kx + keyW - fs * 0.7)}" y="${r1(ly)}" text-anchor="end" class="cw">${esc(fit(l.what, keyW - fs * 2.6 - l.name.length * fs * 0.5 - fs, 0.45))}</text>`)
   })
-  const vbh = Math.max(MAP_H, cardsBottom, side || !showKey ? 0 : ky + keyH + pad)
+  const vbh = Math.max(MAP_H, cardsBottom * k, side || !showKey ? 0 : (ky + keyH + pad) * k)
   const edge = side
     ? `<rect x="${MAP_W}" width="${r1(fs / 5)}" height="${r1(vbh)}" fill="#c9a85a" fill-opacity=".7"/>`
     : `<rect y="${MAP_H}" width="${MAP_W}" height="${r1(fs / 5)}" fill="#c9a85a" fill-opacity=".7"/>`
-  out.push(`<g>${edge}${cards.join('')}${showKey ? key.join('') : ''}</g>`)
+  out.push(`<g>${edge}<g${k === 1 ? '' : ` transform="scale(${k})"`}>${cards.join('')}${showKey ? key.join('') : ''}</g></g>`)
   out.push('</svg>')
   const pxh = Math.round(vbh * screen)
   out[0] = out[0]!.replace('@PXH@', String(pxh)).replace('@VBH@', String(r1(vbh)))
