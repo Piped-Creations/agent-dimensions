@@ -121,3 +121,7 @@ Under the cards are three tabs, one open at a time: **⚙ Settings** (dimension,
 | `/warp sound all\|minimal\|off` | Every sound, only the ones that need you (waiting, done), or none |
 | `/warp menu on\|off` | Unfold or fold the settings |
 | `/warp chat auto\|chatty\|normal\|quiet\|off` | How much agents say in bubbles (auto talks less in a crowd) |
+
+## License
+
+Free to use at home and at work. You may not sell, redistribute or rebrand it. See [LICENSE](LICENSE). Pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
