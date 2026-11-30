@@ -1,5 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
+import { notifyMode } from './notify'
+import type { NotifyMode } from './notify'
 import { CHATS } from './say'
 import type { Chat } from './say'
 
@@ -24,15 +26,19 @@ export const soundMode = (stored: unknown): SoundMode => (stored === false || st
 /** Whether a sound of this kind plays in this mode. */
 export const audible = (mode: SoundMode, kind: string) => mode === 'all' || (mode === 'minimal' && (kind === 'alert' || kind === 'done'))
 
-/** What the person can switch, from the menu's settings or with `/warp <name> …`. Kept in the store, for every session. */
+/** What the person can switch, from the menu's settings or with `/portal <name> …`. Kept in the store, for every session. */
 export type Settings = {
   sound: SoundMode
+  /** Which system notifications are raised. */
+  notify: NotifyMode
   /** Full character-sheet cards; medium ones (the top, health, agents: the rest a press away); or basic ones: name, agents and chat only. */
   cards: 'full' | 'medium' | 'basic'
   /** How much the agents say in their speech bubbles. */
   chat: Chat
   /** The key over the map. */
   key: boolean
+  /** The portal that plays as the map opens and between dimensions. */
+  intro: boolean
   /**
    * What the desktop pane shows, and where: one pick for panes taller than wide and one for wide ones, so a
    * portrait screen and a landscape one each keep their own.
@@ -45,14 +51,16 @@ export type Settings = {
 
 /** Every setting, read together. Not cached: the store is shared, and another session may have changed one. */
 export async function readSettings($: EngineInterface): Promise<Settings> {
-  const [sound, cards, chat, key, layout, layoutWide, menu] = await Promise.all(
-    ['sound', 'cards', 'chat', 'key', 'layout', 'layoutWide', 'menu'].map(k => $.store.get(k).catch(() => undefined)),
+  const [sound, notify, cards, chat, key, intro, layout, layoutWide, menu] = await Promise.all(
+    ['sound', 'notify', 'cards', 'chat', 'key', 'intro', 'layout', 'layoutWide', 'menu'].map(k => $.store.get(k).catch(() => undefined)),
   )
   return {
     sound: soundMode(sound),
+    notify: notifyMode(notify),
     cards: cards === 'basic' || cards === 'full' ? cards : 'medium',
     chat: CHATS.includes(chat as Chat) ? (chat as Chat) : 'auto',
     key: key !== false,
+    intro: intro !== false,
     layout: LAYOUTS.includes(layout as LayoutMode) ? (layout as LayoutMode) : 'auto',
     layoutWide: LAYOUTS.includes(layoutWide as LayoutMode) ? (layoutWide as LayoutMode) : 'auto',
     // `true` is from before the menu had tabs: its settings were unfolded.

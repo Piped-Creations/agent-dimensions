@@ -101,7 +101,7 @@ test('the potion waits for the turn to end', async ($, on) => {
   await ui.unmount()
 })
 
-test('the menu is a line of tabs, one open at a time: settings are pickers that set what /warp sets', async ($, on) => {
+test('the menu is a line of tabs, one open at a time: settings are pickers that set what /portal sets', async ($, on) => {
   const { store, theme } = seed(on, [house('own', { usd: 1 }, { badges: ['slayer'], artifacts: [{ title: 'Sheets', url: 'https://claude.ai/artifact/1', at: 1, by: 'main' }] }), house('other', {})])
   const ui = await $.ui.mount(PANE)
   const menu = (id: string) => ui.press({ key: 'menu', link: { href: `${LINK}${id}` } })
@@ -164,7 +164,7 @@ test('the layout setting shows the map alone, the cards alone, or both, and each
   const tall = { ...PANE, props: { ...PANE.props, bodyColumns: 100, scroll: { offset: 0, bodyRows: 90 } } }
   let ui = await $.ui.mount(tall)
   const map = async () => (await ui.findAll({ type: 'Svg' })).find(s => String(s.props.alt).startsWith('Medieval:'))?.props.width
-  const run = async (args: string) => ((await $.command.run({ command: 'warp', args } as never)) as { text?: string }).text
+  const run = async (args: string) => ((await $.command.run({ command: 'portal', args } as never)) as { text?: string }).text
   // A tall pane: the map as wide as the pane, the cards under it. Fit, a setting from before the layouts, is not read.
   expect([await map(), (await card(ui, 'own')) !== '']).toEqual([780, true])
   // So in one only a little taller than wide too, where the cards are then a scroll away.
@@ -184,7 +184,7 @@ test('the layout setting shows the map alone, the cards alone, or both, and each
     expect(await ui.find({ type: 'Markdown', key: 'menu' })).toBeDefined()
     expect((await ui.find({ type: 'Select', key: 'set:layout' }))?.props.value).toBe(mode)
   }
-  expect(await run('layout sideways')).toMatch(/^Layout: \/warp layout auto\|side/)
+  expect(await run('layout sideways')).toMatch(/^Layout: \/portal layout auto\|side/)
   await ui.unmount()
 
   // A wide pane has a layout of its own: what the tall one shows is left as it was.
@@ -231,12 +231,12 @@ test('in a terminal the menu is buttons, and the pixel towns are themes there al
   expect(store.theme).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /Crab Beach/ })).toBeDefined()
   expect(await ui.find({ type: 'Raster' })).toBeDefined()
-  // `/warp <dimension>` offers and sets the same ones, for the terminal alone.
-  const run = async (args: string) => ((await $.command.run({ command: 'warp', args } as never)) as { text?: string }).text
+  // `/portal <dimension>` offers and sets the same ones, for the terminal alone.
+  const run = async (args: string) => ((await $.command.run({ command: 'portal', args } as never)) as { text?: string }).text
   expect(await run('village')).toMatch(/^No dimension called village. Dimensions: neon, dashboard, .*pirates, town, beach$/)
   const list = await run('dimensions')
   expect(list?.split(/\n/).slice(1).map(l => l.trim().split(' ')[0])).toEqual([...maps, 'town', 'beach'])
-  expect(await run('dashboard')).toBe('Warped to Dashboard.')
+  expect(await run('dashboard')).toBe('Stepped through to Dashboard.')
   expect(termTheme()).toBe('dashboard')
   expect(theme()).toBe('medieval')
   await ui.unmount()
@@ -245,7 +245,7 @@ test('in a terminal the menu is buttons, and the pixel towns are themes there al
 test('the desktop does not take the terminal\'s pixel towns', async ($, on) => {
   const { theme } = seed(on, [house('own', { usd: 1 })])
   const ui = await $.ui.mount(PANE)
-  const run = async (args: string) => ((await $.command.run({ command: 'warp', args } as never)) as { text?: string }).text
+  const run = async (args: string) => ((await $.command.run({ command: 'portal', args } as never)) as { text?: string }).text
   expect(await run('town')).toMatch(/^No dimension called town. Dimensions: neon, dashboard, .*pirates$/)
   expect(await run('dimensions')).not.toMatch(/town/)
   expect(theme()).toBe('medieval')

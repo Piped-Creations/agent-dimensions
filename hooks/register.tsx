@@ -5,7 +5,9 @@ import type { House, Mode, Place, Stats, Villager } from '../types'
 import { BADGE_MS, CARD, LEVEL_UP_MS, MAIN, partyCard, REPORT_MS } from './cards'
 import { actionRow, LINKS } from './actions'
 import { COL_PX, paneLayout, ROW_PX } from './layout'
+import { journalOf } from './journal'
 import { menuBar } from './menu'
+import { answered, LONG_TURN_MS, NOTIFIES, notify, notifyMode } from './notify'
 import { audible, LAYOUTS, readSettings, soundMode } from './settings'
 import type { LayoutMode } from './settings'
 import { drawTown, encode, layout, stepWalkers, syncWalkers } from './town'
@@ -14,9 +16,10 @@ import { drawBeach } from './beach'
 import { BIG_MIN_COLS, bigLayout, drawBigTown } from './bigtown'
 import { drawBoard } from './board'
 import { CHATS, sayFor } from './say'
-import { BADGES, cacheHit, cacheTtl, className, fight, focusOf, hpOf, levelOf, lootIcon, POTION_HP, reportText, sessionHp, VETERAN_LEVEL, xpOf } from './stats'
+import { BADGES, cacheHit, cacheTtl, className, fight, focusOf, hpOf, levelOf, lootIcon, LOW_HP, POTION_HP, reportText, sessionHp, VETERAN_LEVEL, xpOf } from './stats'
 import type { Usage } from './stats'
 import type { Chat, Say } from './say'
+import { INTRO_MS, PORTAL_MS, portalSvg } from './portal'
 import { MAP_H, MAP_W, rtsOverlay } from './rts'
 import { RTS_THEMES } from './rts-themes'
 import { VMAPS } from './vmaps'
@@ -164,6 +167,8 @@ async function stats($: EngineInterface): Promise<Stats> {
   }
 }
 
+const KEEP_MS = 7 * 86_400_000 // a report untouched this long is deleted
+const REPORT_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.json$/
 const GONE_MS = 30 * 60_000 // hide closed sessions quiet for longer than this
 const BUSY_MS = 30_000 // a transcript-only session written to this recently is busy
 const PANE = 'agent-dimensions'
@@ -174,6 +179,18 @@ const houses = atom({ plugin: 'agent-dimensions', key: 'houses' } as const, [], 
 // Each surface remembers its own theme: a terminal has two (the pixel towns) that the desktop cannot draw.
 const themeRef = { plugin: 'agent-dimensions', key: 'theme' } as const
 const termRef = { plugin: 'agent-dimensions', key: 'termTheme' } as const
+// A session open since before the mod was renamed loads it under its old name, and the engine refuses it this state:
+// what could not be kept there is kept here, so the map still draws.
+const refused: { houses?: House[]; theme?: string; termTheme?: string } = {}
+const keepTheme = async ($: EngineInterface, name: string) => {
+  await $.state.set(themeRef, name).then(() => { refused.theme = undefined }, () => { refused.theme = name })
+}
+const keepTermTheme = async ($: EngineInterface, name: string) => {
+  await $.state.set(termRef, name).then(() => { refused.termTheme = undefined }, () => { refused.termTheme = name })
+}
+const themeNow = async ($: EngineInterface) => (inTerminal
+  ? refused.termTheme ?? (await $.state.get(termRef)).value
+  : refused.theme ?? (await $.state.get(themeRef)).value) ?? DEFAULT_THEME
 
 // The terminal's pixel towns share the walkers; each lays out its own map and draws it its own way.
 type Theme = {
@@ -202,15 +219,20 @@ const TOWN = THEMES.town!
 // as boards of panels, and the pixel towns. Neon City leads the list; the rest are in their own order.
 const MAP_LIST = RTS_THEMES.map(t => ({ key: t.key, title: t.title })).sort((a, b) => Number(b.key === 'neon') - Number(a.key === 'neon'))
 const TERM_LIST = [...MAP_LIST, ...Object.entries(THEMES).map(([key, t]) => ({ key, title: t.title }))]
-// Whether the pane was last drawn in a terminal: which themes `/warp <dimension>` offers and sets, and which sounds play.
+// Whether the pane was last drawn in a terminal: which themes `/portal <dimension>` offers and sets, and which sounds play.
 let inTerminal = false
 const themesHere = () => (inTerminal ? TERM_LIST : MAP_LIST)
 
 /** Switches the theme of the surface the pane is on, here and for every session opened from now on. */
+// The map as last drawn, and the portal playing over it: from that map where the dimension changed, else (the pane was
+// just opened) from its title screen.
+let lastMap: { key: string; svg: string; width: number; height: number } | undefined
+let portal: { svg: string; width: number; height: number; until: number } | undefined
+
 async function setTheme($: EngineInterface, name: string) {
   // (A state reference is named where it is used: the engine reads it off the source.)
-  if (inTerminal) await $.state.set(termRef, name)
-  else await $.state.set(themeRef, name)
+  if (inTerminal) await keepTermTheme($, name)
+  else await keepTheme($, name)
   await $.store.set(inTerminal ? 'termTheme' : 'theme', name)
 }
 
@@ -232,6 +254,33 @@ let home = ''
 let me: House | undefined
 // A failing test run: the boss this session is fighting, if any.
 let boss: House['boss']
+// The Git folder this session works in (see journal.ts): the folder of the last file it edited, and when it last looked.
+let journal: House['journal']
+let workDir = ''
+let journalAt = 0
+let looking = false
+const JOURNAL_MS = 10_000
+
+/** Reads the journal again: at most every JOURNAL_MS, one look at a time. */
+async function readJournal($: EngineInterface) {
+  if (me === undefined || looking || Date.now() - journalAt < JOURNAL_MS) return
+  looking = true
+  try {
+    const next = await journalOf($, workDir || me.cwd)
+    if (JSON.stringify(next) === JSON.stringify(journal)) return
+    journal = next
+    await publish($)
+  } finally {
+    journalAt = Date.now()
+    looking = false
+  }
+}
+
+// For the notifications: when the main agent's turn began, whether its low health has been said, and who is asking.
+let turnAt: number | undefined
+let saidLow = false
+const mine = () => me?.name ?? 'Claude'
+const asker = (id: string) => (id === MAIN ? 'Claude' : villagers.get(id)?.label ?? 'An agent')
 const villagers = new Map<string, Villager>()
 // Helpers that left the town before their turn was reported done: who they were, for the loot they leave.
 const departed = new Map<string, Villager>()
@@ -259,14 +308,14 @@ let newBadge: House['newBadge']
 const helpersSeen = new Set<string>()
 
 type Sound = 'alert' | 'level' | 'done' | 'loot'
-/** Plays one of the theme's sounds, where the sound setting lets its kind through (`/warp sound all|minimal|off`). */
+/** Plays one of the theme's sounds, where the sound setting lets its kind through (`/portal sound all|minimal|off`). */
 const lastSound = new Map<Sound, number>()
 async function sound($: EngineInterface, kind: Sound) {
   // One of a kind at a time: ten helpers finishing together chime once.
   if (Date.now() - (lastSound.get(kind) ?? 0) < 1500) return
   lastSound.set(kind, Date.now())
   if (!audible(soundMode(await $.store.get('sound').catch(() => undefined)), kind)) return
-  const { value: theme = DEFAULT_THEME } = await (inTerminal ? $.state.get(termRef) : $.state.get(themeRef))
+  const theme = await themeNow($)
   const dir = SOUND_THEMES.has(theme) ? theme : 'classic'
   const asset = `sounds/${dir}/${kind}.wav`
   // The engine has no player on Windows, so play the WAV through PowerShell there.
@@ -367,7 +416,7 @@ async function publish($: EngineInterface, ended = false) {
   for (const v of villagers.values()) if (v.id !== MAIN) helpersSeen.add(v.id)
   if (helpersSeen.size >= 10) void award($, 'party')
   me = {
-    ...me, updated: Date.now(), ended, active, artifacts, loot, quests, badges: [...earned], newBadge, boss,
+    ...me, updated: Date.now(), ended, active, artifacts, loot, quests, badges: [...earned], newBadge, boss, journal,
     stats: { ...st, levelUpAt },
     villagers: [...villagers.values()].map(v => ({ ...v, ...sub(v), waiting: waiting.has(v.id) || undefined, say: says.get(v.id) })),
   }
@@ -431,6 +480,20 @@ function isAsleep(house: House) {
   return house.ended || Date.now() - house.updated > STALE_MS
 }
 
+/** Deletes the reports of sessions quiet for KEEP_MS: only files named as a report is, by a session's id, and never this one's. */
+async function pruneReports($: EngineInterface) {
+  const now = Date.now()
+  const old = (await $.fs.list(villageDir()).catch(() => []))
+    .filter(f => f.kind === 'file' && REPORT_FILE.test(f.name) && now - f.mtimeMs > KEEP_MS && f.name !== `${me?.id}.json`)
+    .slice(0, 100)
+    .map(f => `${villageDir()}/${f.name}`)
+  if (old.length === 0) return
+  const command = (await $.env.get('OS')) === 'Windows_NT'
+    ? ['powershell', '-NoProfile', '-NonInteractive', '-Command', `Remove-Item -LiteralPath ${old.map(f => `'${f.replace(/'/g, "''")}'`).join(',')}`]
+    : ['rm', '-f', '--', ...old]
+  await $.process.run(command, { timeoutMs: 15_000 }).catch(() => undefined)
+}
+
 async function scan($: EngineInterface) {
   if (home === '') return
   const now = Date.now()
@@ -456,7 +519,7 @@ async function scan($: EngineInterface) {
     // Focus drains as a session sits idle: a step of 5 is a change worth drawing.
     const warm = focusOf(st?.focus, now, house.villagers.some(v => v.id === MAIN && v.mode !== 'idle'))
     return [sessionHp(st), warm === undefined ? undefined : Math.ceil(warm / 5), st?.fiveHour, st?.week, st?.usd?.toFixed(2), levelOf(st?.xp ?? 0), st?.levelUpAt !== undefined && now - st.levelUpAt < LEVEL_UP_MS,
-      house.loot?.[0]?.at, house.loot?.[0] && now - house.loot[0].at < REPORT_MS, house.quests?.map(q => q.status), house.badges?.length, house.newBadge && now - house.newBadge.at < BADGE_MS, house.boss?.fails]
+      house.loot?.[0]?.at, house.loot?.[0] && now - house.loot[0].at < REPORT_MS, house.quests?.map(q => q.status), house.badges?.length, house.newBadge && now - house.newBadge.at < BADGE_MS, house.boss?.fails, house.journal]
   }
   const sig = JSON.stringify(found.map(h => [h.id, h.name, h.villagers.map(v => [v.id, v.label, v.mode, v.place, v.waiting, v.say?.at]), h.artifacts?.map(a => a.url), sheetSig(h)]))
   if (sig === lastSig) return
@@ -464,7 +527,10 @@ async function scan($: EngineInterface) {
   if (now - lastRedraw < REDRAW_MS) return
   lastSig = sig
   lastRedraw = now
-  await update($, houses, () => found)
+  await update($, houses, () => found).then(() => { refused.houses = undefined }, () => {
+    refused.houses = found
+    $.ui.invalidate('ui.render')
+  })
 }
 
 const isLit = (house: House) => !isAsleep(house)
@@ -589,23 +655,28 @@ export const register: Register = on => {
     const held = await $.store.get('badges').catch(() => undefined)
     badges = Array.isArray(held) ? held.filter((b): b is string => typeof b === 'string') : []
     const saved = await $.store.get('theme').catch(() => undefined)
-    if (typeof saved === 'string' && MAP_LIST.some(t => t.key === saved)) await $.state.set(themeRef, saved)
+    if (typeof saved === 'string' && MAP_LIST.some(t => t.key === saved)) await keepTheme($, saved)
     // From before each surface had its own: the terminal carries on with the shared one (the old emoji village reads as the town).
     const kept = (await $.store.get('termTheme').catch(() => undefined)) ?? saved
     const term = kept === 'village' ? 'town' : kept
-    if (typeof term === 'string' && TERM_LIST.some(t => t.key === term)) await $.state.set(termRef, term)
+    if (typeof term === 'string' && TERM_LIST.some(t => t.key === term)) await keepTermTheme($, term)
 
-    await $.command.register({ name: 'warp', description: 'Open Agent Dimensions. `/warp cats` jumps to a dimension, `/warp dimensions` lists them, `/warp help` adds the settings' })
+    await $.command.register({ name: 'portal', description: 'Open Agent Dimensions. `/portal cats` steps through to a dimension, `/portal dimensions` lists them, `/portal help` adds the settings' })
 
     $.clock.every(FRAME_MS, () => void tickTown($))
     $.clock.every(2000, () => void scan($))
     $.clock.every(2000, () => void pruneAgents($))
     $.clock.every(10_000, () => void scanTranscripts($))
     $.clock.every(15_000, () => void publish($))
+    $.clock.every(30_000, () => void readJournal($))
     await publish($)
     await scanTranscripts($)
     await scan($)
-    void $.ui.open({ id: PANE, title: 'Agent Dimensions', columns: 200 })
+    // In a terminal only /portal opens it: there the pane takes the room of the session itself.
+    const surfaces = await $.session.surfaces().catch(() => [])
+    if (surfaces.length === 0 || surfaces.some(s => s !== 'terminal')) void $.ui.open({ id: PANE, title: 'Agent Dimensions', columns: 200 })
+    void readJournal($)
+    void pruneReports($)
 
     return next(e)
   })
@@ -629,7 +700,8 @@ export const register: Register = on => {
 
   on('turn.start', async ($, e, next) => {
     const id = e.agentId ?? MAIN
-    waiting.delete(id)
+    if (waiting.delete(id) && waiting.size === 0) void answered($)
+    if (id === MAIN) turnAt = Date.now()
     const v = villagers.get(id)
     if (v !== undefined && v.place === 'home') setPlace(id, 'hall')
     void publish($)
@@ -658,13 +730,23 @@ export const register: Register = on => {
     }
     // A question waits for the person until it is answered; so does a permission prompt (classic.PermissionRequest).
     if (ASKS.has(String(e.tool))) {
-      if (!waiting.has(id)) void sound($, 'alert')
+      if (!waiting.has(id)) {
+        void sound($, 'alert')
+        void notify($, 'needs', `${mine()} needs you`, `${asker(id)} has a question.`)
+      }
       waiting.add(id)
       void publish($)
     }
     try {
       const r = await next(e)
       if (String(e.tool) === 'Artifact' && 'result' in r) void noteArtifact($, id, e as unknown as Record<string, unknown>, r.result).catch(() => undefined)
+      // Where it edits, for the journal; a command may have changed files too.
+      if ('result' in r && !r.isError) {
+        const { file_path, notebook_path } = e as unknown as { file_path?: string; notebook_path?: string }
+        const file = (file_path ?? notebook_path ?? '').replace(/\\/g, '/')
+        if (WORKSHOP.has(String(e.tool)) && file.includes('/')) workDir = file.slice(0, file.lastIndexOf('/') + 1)
+        if (WORKSHOP.has(String(e.tool)) || placeOf(String(e.tool)) === 'forge') void readJournal($)
+      }
       if (id === MAIN && 'result' in r && !r.isError) noteTask($, String(e.tool), e as unknown as Record<string, unknown>, r.result)
       // Boss fights: a failing test run summons one (quietly: a test may fail on purpose); a passing run slays it.
       // A run sent to the background has no result yet, so it neither summons nor slays.
@@ -680,12 +762,16 @@ export const register: Register = on => {
         }
         if (round.boss !== boss) {
           boss = round.boss
+          if (boss?.fails === 3) void notify($, 'boss', `${mine()}: a boss stands`, `${boss.cmd} has failed 3 times in a row.`)
           void publish($)
         }
       }
       return r
     } finally {
-      if (waiting.delete(id)) void publish($)
+      if (waiting.delete(id)) {
+        if (waiting.size === 0) void answered($)
+        void publish($)
+      }
     }
   })
 
@@ -702,12 +788,22 @@ export const register: Register = on => {
 
   // The engine measured the session (after each turn, and when a limit moves): the card's bars follow at once.
   on('session.measure', async ($, e, next) => {
-    void publish($)
+    void publish($).then(() => {
+      const hp = sessionHp(me?.stats)
+      if (hp === undefined) return
+      if (hp > POTION_HP) saidLow = false
+      if (hp >= LOW_HP || saidLow) return
+      saidLow = true
+      void notify($, 'health', `${mine()} is at ${hp}% health`, 'Time for a potion: /compact.')
+    })
     return next(e)
   })
 
   on('classic.PermissionRequest', async ($, e, next) => {
-    if (!waiting.has(e.agent_id ?? MAIN)) void sound($, 'alert')
+    if (!waiting.has(e.agent_id ?? MAIN)) {
+      void sound($, 'alert')
+      void notify($, 'needs', `${mine()} needs you`, `${asker(e.agent_id ?? MAIN)} asks to use ${e.tool_name}.`)
+    }
     waiting.add(e.agent_id ?? MAIN)
     void publish($)
     return next(e)
@@ -720,6 +816,11 @@ export const register: Register = on => {
       setPlace(MAIN, 'home')
       says.set(MAIN, { text: 'Done! Over to you', at: Date.now(), big: true })
       void sound($, 'done')
+      const took = turnAt === undefined ? 0 : Date.now() - turnAt
+      turnAt = undefined
+      if (took >= LONG_TURN_MS && !e.isAborted) void notify($, 'done', `${mine()} is done`, `It worked for ${Math.round(took / 60_000)} minutes. Over to you.`)
+      journalAt = 0
+      void readJournal($)
       xpAt = 0 // its reply is the newest: the count that follows refills Focus
       if (new Date().getHours() < 5) void award($, 'owl')
     } else {
@@ -740,25 +841,36 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'warp' }, async ($, e) => {
+  on('command.run', { command: 'portal' }, async ($, e) => {
     const [word, name = ''] = String(e.args ?? '').trim().split(/\s+/)
     if (word === 'key') {
       await $.store.set('key', name !== 'off')
       $.ui.invalidate('ui.render')
       return { text: `Key ${name !== 'off' ? 'shown' : 'hidden'}.` }
     }
+    if (word === 'intro') {
+      await $.store.set('intro', name !== 'off')
+      return { text: `Portal ${name !== 'off' ? 'on' : 'off'}.` }
+    }
     if (word === 'sound') {
       // Minimal: only what needs the person, an agent waiting on them or a turn done.
       const mode = name === 'on' ? 'all' : name
-      if (mode !== 'all' && mode !== 'minimal' && mode !== 'off') return { text: 'Sound: /warp sound all|minimal|off' }
+      if (mode !== 'all' && mode !== 'minimal' && mode !== 'off') return { text: 'Sound: /portal sound all|minimal|off' }
       await $.store.set('sound', mode)
       if (mode !== 'off') void sound($, 'done')
       $.ui.invalidate('ui.render')
       return { text: `Sound ${mode}.` }
     }
+    if (word === 'notify') {
+      const mode = NOTIFIES.find(m => m === (name === 'on' ? 'all' : name))
+      if (!mode) return { text: `Notifications: /portal notify ${NOTIFIES.join('|')} (now ${notifyMode(await $.store.get('notify').catch(() => undefined))})` }
+      await $.store.set('notify', mode)
+      $.ui.invalidate('ui.render')
+      return { text: `Notifications ${mode}.` }
+    }
     if (word === 'cards') {
       // Full character-sheet cards, or basic ones: name, agents and chat only.
-      if (name !== 'full' && name !== 'medium' && name !== 'basic') return { text: 'Cards: /warp cards full|medium|basic' }
+      if (name !== 'full' && name !== 'medium' && name !== 'basic') return { text: 'Cards: /portal cards full|medium|basic' }
       await $.store.set('cards', name)
       $.ui.invalidate('ui.render')
       return { text: `Cards ${name}.` }
@@ -773,7 +885,7 @@ export const register: Register = on => {
     if (word === 'layout') {
       // What the desktop pane shows, and where: the terminal has no cards to place. Kept for panes of the shape
       // the pane has now, so a portrait screen and a landscape one each keep their own.
-      if (!LAYOUTS.includes(name as LayoutMode)) return { text: `Layout: /warp layout ${LAYOUTS.join('|')}` }
+      if (!LAYOUTS.includes(name as LayoutMode)) return { text: `Layout: /portal layout ${LAYOUTS.join('|')}` }
       await $.store.set(paneWide ? 'layoutWide' : 'layout', name)
       $.ui.invalidate('ui.render')
       return { text: `Layout ${name}, for ${paneWide ? 'wide' : 'tall'} panes.` }
@@ -785,26 +897,28 @@ export const register: Register = on => {
     }
     if (word === 'dimensions' || word === 'help') {
       const here = themesHere().map(t => `  ${t.key.padEnd(9)} ${t.title}`).join('\n')
-      const list = `Dimensions (/warp <name>):\n${here}`
+      const list = `Dimensions (/portal <name>):\n${here}`
       if (word === 'dimensions') return { text: list }
-      return { text: `${list}\nAlso: /warp dimensions, /warp sound all|minimal|off, /warp cards full|medium|basic, /warp chat auto|chatty|normal|quiet|off, /warp layout auto|side|stacked|map|agents, /warp key on|off, /warp menu on|off\n⚙ Settings under the pane's cards has the same switches; 🖼️ Published and ❓ Guide are tabs beside it.` }
+      return { text: `${list}\nAlso: /portal dimensions, /portal sound all|minimal|off, /portal notify all|minimal|off, /portal cards full|medium|basic, /portal chat auto|chatty|normal|quiet|off, /portal layout auto|side|stacked|map|agents, /portal key on|off, /portal intro on|off, /portal menu on|off\n⚙ Settings under the pane's cards has the same switches; 🖼️ Published and ❓ Guide are tabs beside it.` }
     }
     if (word) {
       // A surface's own dimensions only: the pixel towns are the terminal's alone.
       const mine = themesHere().find(t => t.key === word.toLowerCase())
       if (!mine) return { text: `No dimension called ${word}. Dimensions: ${themesHere().map(t => t.key).join(', ')}` }
       await setTheme($, mine.key)
-      return { text: `Warped to ${mine.title}.` }
+      return { text: `Stepped through to ${mine.title}.` }
     }
+    lastMap = undefined // opening it plays its title screen
     await $.ui.open({ id: PANE, title: 'Agent Dimensions', columns: 200 })
+    $.ui.invalidate('ui.render')
     return { text: 'Agent Dimensions opened.' }
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Link, Button, Select, Markdown } = $.ui.resolve(e)
-    const list = await read($, houses)
+    const list = refused.houses ?? (await read($, houses))
     inTerminal = e.surface === 'terminal'
-    const { value: themeName = DEFAULT_THEME } = await (inTerminal ? $.state.get(termRef) : $.state.get(themeRef))
+    const themeName = await themeNow($)
     const cfg = await readSettings($)
     // A pixel town (the terminal's alone), else one of the maps: drawn as a map, or in a terminal as its board of panels.
     const th = inTerminal ? THEMES[themeName] : undefined
@@ -868,7 +982,29 @@ export const register: Register = on => {
       if (drawn.svg.length > SVG_MAX) drawn = draw(mapW, true, undefined)
       const { svg, width, height } = drawn
       const alt = `${rts.title}: ${crew.length} agents, ${busy} busy`
-      const picture = cardsOnly ? null : <Svg source={svg} width={width} height={height} alt={alt} />
+      if (portal && now >= portal.until) portal = undefined
+      if (!cardsOnly) {
+        if (cfg.intro && lastMap?.key !== rts.key) {
+          // The map left behind is drawn within the portal's picture: left out where the two are too big for one.
+          let art = portalSvg(rts, lastMap?.width ?? width, lastMap?.height ?? height, lastMap?.svg)
+          let ms = lastMap ? PORTAL_MS : INTRO_MS
+          if (art.length > SVG_MAX) [art, ms] = [portalSvg(rts, width, height), INTRO_MS]
+          portal = { svg: art, width, height, until: now + ms }
+          $.clock.after(ms + 100, () => $.ui.invalidate('ui.render'))
+        }
+        lastMap = { key: rts.key, svg, width, height }
+      }
+      // Laid over the map, so a map redrawn meanwhile does not start it again.
+      const picture = cardsOnly ? null : (
+        <Box key="world" width={Math.ceil(width / COL_PX)} flexShrink={0}>
+          <Svg source={svg} width={width} height={height} alt={alt} />
+          {portal && (
+            <Box key="portal" position="absolute" top={0} left={0} width={Math.ceil(width / COL_PX)} flexShrink={0}>
+              <Svg source={portal.svg} width={width} height={height} alt={`A portal opens on ${rts.title}`} />
+            </Box>
+          )}
+        </Box>
+      )
       // Nothing in a pane scrolls by itself, so cards that do not fit beside the map are paged, a pane's height at a time.
       // Its bar says which are showing, turns the page, and has an index of every session to jump to.
       const shown = [...lay.columns.flat(), ...lay.beneath]
@@ -944,8 +1080,8 @@ export const register: Register = on => {
       const lines = drawBoard(rts, lastCols, lastBodyRows, list, Math.floor(frame / BOARD_EVERY))
       scene = [
         ...lines.map((l, i) => (
-          <Text key={i} wrap="truncate-end">
-            {l.length === 0 ? ' ' : l.map((sg, j) => <Text key={j} color={sg.c} bold={sg.b} dimColor={sg.d}>{sg.t}</Text>)}
+          <Text key={String(i)} wrap="truncate-end">
+            {l.length === 0 ? ' ' : l.map((sg, j) => <Text key={String(j)} color={sg.c} bold={sg.b} dimColor={sg.d}>{sg.t}</Text>)}
           </Text>
         )),
         footer,

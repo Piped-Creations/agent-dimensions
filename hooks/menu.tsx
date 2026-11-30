@@ -6,7 +6,7 @@ import type { Settings, Tab } from './settings'
 import { GUIDE } from './stats'
 
 // The menu: one line of tabs under the cards, one open at a time. Settings is a row of pickers (the same settings
-// `/warp …` sets); Published lists the artifacts of every session; Guide explains the cards.
+// `/portal …` sets); Published lists the artifacts of every session; Guide explains the cards.
 
 export type MenuCtx = {
   ui: Pick<Elements['terminal'], 'Box' | 'Text' | 'Button' | 'Select' | 'Markdown' | 'Link'>
@@ -58,8 +58,10 @@ export function menuBar($: EngineInterface, ctx: MenuCtx) {
           await set('sound', value)
           if (value !== 'off') ctx.chime()
         }} />
+        <Select key="set:notify" label="🔔 Notifications" options={[{ value: 'all', label: 'All' }, { value: 'minimal', label: 'Minimal' }, { value: 'off', label: 'Off' }]} value={cfg.notify} onSelect={value => void set('notify', value)} />
         {ctx.hasCards && <Select key="set:layout" label="🖥️ Layout" options={[{ value: 'auto', label: 'Auto' }, { value: 'side', label: 'Cards beside' }, { value: 'stacked', label: 'Cards under' }, { value: 'map', label: 'Map only' }, { value: 'agents', label: 'Agents only' }]} value={ctx.wide ? cfg.layoutWide : cfg.layout} onSelect={value => void set(ctx.wide ? 'layoutWide' : 'layout', value)} />}
         {ctx.hasCards && <Select key="set:key" label="🧭 Map key" options={ON_OFF} value={cfg.key ? 'on' : 'off'} onSelect={value => void set('key', value === 'on')} />}
+        {ctx.hasCards && <Select key="set:intro" label="⚡ Portal" options={ON_OFF} value={cfg.intro ? 'on' : 'off'} onSelect={value => void set('intro', value === 'on')} />}
       </Box>,
     )
   } else if (panel === 'published') {

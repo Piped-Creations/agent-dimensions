@@ -43,6 +43,15 @@ export type House = {
   boss?: { cmd: string; fails: number; since: number }
   /** The main agent's to-do list, as quests. */
   quests?: { id?: string; text: string; status: 'pending' | 'in_progress' | 'completed' }[]
+  /**
+   * The Git folder it works in: its branch, the linked worktree it is (absent for the repository itself), how many files
+   * are not committed and how many of those are in conflict, how many commits are not pushed and not pulled (absent
+   * where there is nowhere to push), and its last commit.
+   */
+  journal?: {
+    root: string; branch: string; worktree?: string; changed: number; conflicts?: number; ahead?: number; behind?: number
+    last?: { text: string; at: number }
+  }
   /** Achievement ids this session earned itself (see BADGES), with the newest and when it came. */
   badges?: string[]
   newBadge?: { id: string; at: number }

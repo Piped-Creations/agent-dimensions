@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { audible, soundMode } from './settings'
 
-test("a finished turn plays the theme's done sound, and /warp sound off silences it", async ($, on) => {
+test("a finished turn plays the theme's done sound, and /portal sound off silences it", async ($, on) => {
   const played: string[] = []
   let soundOn: boolean | string | undefined
   on('audio.play', (_, e) => { played.push(String((e as { clip?: { asset?: string } }).clip?.asset ?? JSON.stringify(e))); return { value: undefined } as never })

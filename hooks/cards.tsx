@@ -3,6 +3,7 @@ import type { Elements, EngineInterface } from 'claude-code'
 import type { House, Villager } from '../types'
 import { actionRow } from './actions'
 import type { Action } from './actions'
+import { gitColor, gitDetails } from './journal'
 import { COL_PX, ROW_PX } from './layout'
 import { cut, esc, hash } from './rts'
 import type { Sprite } from './rts'
@@ -28,6 +29,10 @@ const EDGE = 14 // px down the slot where its lower edge, drawn over the link's 
 /** An artifact's slot from `y` px down to its foot. */
 const slotArt = (y: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="${SLOT_H - y}" viewBox="0 ${y} 22 ${SLOT_H - y}" font-family="Segoe UI, system-ui, sans-serif"><rect y="${y}" width="22" height="${SLOT_H - y}" fill="${FOOT}"/>`
   + `<rect x=".5" y=".5" width="21" height="${SLOT_H - 1}" rx="5" fill="#ffffff0b" stroke="#ffffff22"/><text x="11" y="14.5" text-anchor="middle" font-size="12">${ARTIFACT}</text></svg>`
+/** The Git slot: a branch in its state's color. */
+const gitArt = (color: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="${SLOT_H}" viewBox="0 0 22 ${SLOT_H}"><rect width="22" height="${SLOT_H}" fill="${FOOT}"/>`
+  + `<rect x=".5" y=".5" width="21" height="${SLOT_H - 1}" rx="5" fill="${color}" fill-opacity=".12" stroke="${color}" stroke-opacity=".6"/>`
+  + `<g transform="translate(11 10) scale(.8) translate(-11.25 -10)" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round"><path d="M8 7v6M14.5 9c0 2.6-6.5 1.2-6.5 4"/><circle cx="8" cy="5.2" r="1.8"/><circle cx="8" cy="14.8" r="1.8"/><circle cx="14.5" cy="7.2" r="1.8"/></g></svg>`
 /** About how many columns a label takes: an emoji takes two. */
 const wide = (text: string) => [...text].reduce((n, ch) => n + ((ch.codePointAt(0) ?? 0) > 0x2000 ? 2 : 1), 0)
 // The pane's own text is not in a face of one width: a column is as wide as its "0", and most letters are narrower.
@@ -213,7 +218,10 @@ export async function partyCard($: EngineInterface, ctx: CardCtx, home: House) {
   // Markdown link to an artifact gets an icon of the desktop's own), with its note on hover over the line above:
   // what it is, who published it, when. As many as fit beside the actions, so the line stays one row.
   const room = CARD - 2 - (actions.length === 0 ? 0 : 1 + actions.reduce((n, act) => n + wide(act.label) + 3, -3))
-  const slots = basic ? [] : (home.artifacts ?? []).slice(0, Math.max(0, Math.min(ARTIFACTS, Math.floor((room + 1) / 3))))
+  // Before them, the state of the session's Git folder.
+  const journal = basic || room < 3 ? undefined : home.journal
+  const before = journal ? 1 : 0
+  const slots = basic ? [] : (home.artifacts ?? []).slice(0, Math.max(0, Math.min(ARTIFACTS, Math.floor((room + 1) / 3) - before)))
   const slot = (art: NonNullable<House['artifacts']>[number], i: number) => {
     const by = art.by === MAIN ? 'Claude' : home.villagers.find(one => one.id === art.by)?.label || 'a helper'
     const title = art.title.replace(/\s+/g, ' ')
@@ -223,19 +231,42 @@ export async function partyCard($: EngineInterface, ctx: CardCtx, home: House) {
     const note = `<svg xmlns="http://www.w3.org/2000/svg" width="${noteW}" height="22" viewBox="0 0 ${noteW} 22" font-family="Segoe UI, system-ui, sans-serif"><rect x=".5" y=".5" width="${noteW - 1}" height="21" rx="7" fill="#0b0f17" stroke="${GOLD}"/>`
       + `<text x="9" y="15" font-size="11.5" font-weight="700" fill="#e7c979">${esc(cut(title, Math.max(8, Math.floor((noteW - 30 - age.length * 5.2) / 6.5))))}</text><text x="${noteW - 9}" y="15" text-anchor="end" font-size="10" fill="${FAINT}">${esc(age)}</text></svg>`
     // The link's own text is blank, as the desktop underlines it: the slot is a picture under it, and the
-    // slot's lower edge again over it, where the underline would show.
+    // slot's lower edge again over it, where the underline would show. Both stand on the line's foot, so they meet.
     return (
       <Box key={`art:${home.id}:${i}`} width={3} height={1}>
-        <Box position="absolute" top={0} left={0}><Svg source={top} width={22} height={SLOT_H} alt={`Artifact: ${title}`} /></Box>
+        <Box position="absolute" bottom={0} left={0}><Svg source={top} width={22} height={SLOT_H} alt={`Artifact: ${title}`} /></Box>
         <Box position="relative"><Link href={art.url} label={BLANK} /></Box>
-        <Box position="absolute" top={EDGE / ROW_PX} left={0}><Svg source={slotArt(EDGE)} width={22} height={SLOT_H - EDGE} alt="slot edge" /></Box>
-        <Box position="absolute" top={-1.1} left={-3 * i} display="none" hover={{ display: 'flex' }}>
+        <Box position="absolute" bottom={0} left={0}><Svg source={slotArt(EDGE)} width={22} height={SLOT_H - EDGE} alt="slot edge" /></Box>
+        <Box position="absolute" top={-1} left={-3 * (i + before)} width={CARD - 3} flexShrink={0} display="none" hover={{ display: 'flex' }}>
           <Svg source={note} width={noteW} height={22} alt={`${title}, ${age}`} />
         </Box>
       </Box>
     )
   }
-  const footRows = 1 + others.length + (actions.length > 0 || slots.length > 0 ? 1 : 0)
+  // Its details, as the card's other notes look, opening upwards over the card.
+  const git = () => {
+    if (!journal) return null
+    const w = Math.round((CARD - 3) * COL_PX)
+    const details = gitDetails(journal, at => span(now - at))
+    const [title = '', ...lines] = details
+    const tall = 30 + 14 * lines.length
+    const most = Math.floor((w - 20) / 5.9)
+    // A folder's end tells it apart.
+    const short = (l: string) => (l.startsWith('Folder: ') && l.length > most ? `Folder: …${l.slice(9 - most)}` : cut(l, most))
+    const note = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${tall}" viewBox="0 0 ${w} ${tall}" font-family="Segoe UI, system-ui, sans-serif"><rect x=".5" y=".5" width="${w - 1}" height="${tall - 1}" rx="7" fill="#0b0f17" stroke="${GOLD}"/>`
+      + `<text x="10" y="17" font-size="11.5" font-weight="700" fill="#e7c979">${esc(cut(title, Math.floor((w - 20) / 6.5)))}</text>`
+      + lines.map((l, i) => `<text x="10" y="${33 + 14 * i}" font-size="11" fill="#cfd5df">${esc(short(l))}</text>`).join('') + '</svg>'
+    return (
+      <Box key={`git:${home.id}`} width={3} height={1}>
+        <Svg source={gitArt(gitColor(journal))} width={22} height={SLOT_H} alt={`Git: ${details.join(', ')}`} />
+        <Box position="absolute" bottom={1} left={0} width={CARD - 3} flexShrink={0} display="none" hover={{ display: 'flex' }}>
+          <Svg source={note} width={w} height={tall} alt="Git details" />
+        </Box>
+      </Box>
+    )
+  }
+  const lastLine = actions.length > 0 || slots.length > 0 || journal !== undefined
+  const footRows = 1 + others.length + (lastLine ? 1 : 0)
   const footH = footRows * ROW_PX
   const side = (k: string, x: number) => (
     <Svg key={k} source={`<svg xmlns="http://www.w3.org/2000/svg" width="2" height="${footH}"><rect width="2" height="${footH}" fill="${FOOT}"/><line x1="${x}" y1="0" x2="${x}" y2="${footH}" ${ink}/></svg>`} width={2} height={footH} alt="card edge" />
@@ -249,9 +280,10 @@ export async function partyCard($: EngineInterface, ctx: CardCtx, home: House) {
         <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0} backgroundColor={FOOT} paddingX={1}>
           {v ? line(v, true) : <Text> </Text>}
           {others.map(one => line(one, false))}
-          {(actions.length > 0 || slots.length > 0) && (
+          {lastLine && (
             <Box flexDirection="row" justifyContent="space-between">
               <Box flexDirection="row">
+                {git()}
                 {slots.map(slot)}
               </Box>
               {actions.length > 0 && actionRow(ctx.ui, `acts:${home.id}`, actions)}
@@ -270,8 +302,13 @@ export async function partyCard($: EngineInterface, ctx: CardCtx, home: House) {
   const helperCards = sheet.helpers && <Svg key="helpers" source={sheet.helpers.svg} width={sheet.width} height={sheet.helpers.height} alt="Its helpers' cards" />
   const picture = HOVER ? (
     // Boxed in the desktop's own rows; the card fills its last row, so no empty band is left under it.
+    // A frame covers all that is laid over it, so it shows only while the pointer is on the card: else its picture
+    // does, and the Git note can open over that.
     <Box key={home.id} width={CARD} height={Math.round(sheet.height / ROW_PX)}>
-      <Svg source={sheet.svg} width={sheet.width} height={sheet.height} alt={sheet.alt} isInteractive />
+      <Svg source={sheet.svg} width={sheet.width} height={sheet.height} alt={sheet.alt} />
+      <Box position="absolute" top={0} left={0} width={CARD} flexShrink={0} display="none" hover={{ display: 'flex' }}>
+        <Svg source={sheet.svg} width={sheet.width} height={sheet.height} alt={sheet.alt} isInteractive />
+      </Box>
     </Box>
   ) : (
     <Svg key={home.id} source={sheet.svg} width={sheet.width} height={sheet.height} alt={sheet.alt} />
