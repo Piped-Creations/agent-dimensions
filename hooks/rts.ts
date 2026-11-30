@@ -13,7 +13,7 @@ import type { Activity, RtsTheme, Zone } from './rts-themes'
 export const MAP_W = 1376
 export const MAP_H = 768
 /** Drawn on every board, so a screenshot says what it is and where to get it. */
-export const MARK = { name: 'Agent Dimensions', url: 'github.com/Piped-Creations/agent-dimensions' }
+export const MARK = { name: 'Agent Dimensions', url: 'agentdimensions.com' }
 const SPEED = 230 // map px a second
 const SUB_K = 1.25 // helper units' extra scale
 const ROOMY = 12 // units a zone holds at full spacing; more pack closer
@@ -60,6 +60,12 @@ type P = { x: number; y: number }
 type Motion = { dest: string; to: P; from?: P; t0: number; dur: number }
 const motions = new Map<string, Motion>()
 let mapKey: string | undefined // the theme they are on
+// Units that just came onto the map step out of a portal, and ones that left step into one: where, and when.
+const ARRIVE_MS = 2200
+const arrivals = new Map<string, P & { t: number }>()
+const LEAVE_MS = 1600
+const departures = new Map<string, P & { t: number; main: boolean; color: string }>()
+const looks = new Map<string, { main: boolean; color: string }>() // of the units on the map, for when they leave
 
 function posAt(m: Motion, now: number): P {
   if (!m.from || now - m.t0 >= m.dur) return m.to
@@ -140,10 +146,16 @@ export function onClock(map: string, now: number) {
   })
 }
 
+// The portal a unit steps out of: an oval in its team's color, with lightning round it.
+const gateArt = '<g id="gate"><ellipse rx="27" ry="40" fill="var(--c)" fill-opacity=".25"/><ellipse rx="22" ry="35" fill="#12061f" fill-opacity=".85"/><g fill="none" stroke-linejoin="round" stroke-linecap="round">'
+  + '<ellipse rx="22" ry="35" stroke="var(--c)" stroke-width="5"/><ellipse rx="22" ry="35" stroke="#fff" stroke-width="1.6"/><ellipse rx="13" ry="22" stroke="var(--c)" stroke-opacity=".6" stroke-width="2" stroke-dasharray="14 9"/>'
+  + '<path class="zap" stroke="#fff" stroke-width="1.6" d="M-22 -8l-7 -4 2 -6 -9 -6M19 -18l6 -5 -1 -5 8 -5M16 24l8 3 0 6 7 4M-15 26l-6 5 1 5 -8 4"/>'
+  + '<path class="zap" style="animation-delay:-.09s" stroke="var(--c)" stroke-width="2" d="M-18 -20l-6 -5 1 -5 -7 -6M23 2l7 -2 2 5 8 -1M-22 8l-8 2 -1 5 -7 2M5 -35l3 -6 -3 -4 5 -6"/></g></g>'
+
 /** The units over a theme's map, for a pane `width` px wide. */
 /** `map`: the theme's vector map, drawn beneath the units; absent, the units alone (over a picture). */
 /** `side`: the cards and key in a column at the map's right (wide panes) instead of under it. */
-export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly House[], width: number, now = Date.now(), map?: string, side = false, showKey = true, lite = false, room = 0, chat: Chat = 'auto', withCards = true) {
+export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly House[], width: number, now = Date.now(), map?: string, side = false, showKey = true, lite = false, room = 0, chat: Chat = 'auto', withCards = true, portals = true) {
   // The side column is about 22 label-widths wide, and labels are sized for the screen: settle the two together.
   // Cards that don't fit the map's height in one column take more columns.
   let sideW = 0
@@ -180,7 +192,11 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
   for (const u of units) byAct.set(u.act, [...(byAct.get(u.act) ?? []), u])
   // A spot on one map means nothing on another: on a new theme the units start in their areas.
   const settled = mapKey === theme.key
-  if (!settled) motions.clear()
+  if (!settled) {
+    motions.clear()
+    arrivals.clear()
+    departures.clear()
+  }
   mapKey = theme.key
   const placed: { u: Unit; m: Motion }[] = []
   const strolls: string[] = []
@@ -190,16 +206,29 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
     const gap = 30 * s * Math.max(0.5, Math.min(1, Math.sqrt(ROOMY / Math.max(1, here.length))))
     here.forEach((u, k) => {
       const leader = u.leader ? motions.get(u.leader) : undefined
-      // A new subagent walks out from its main unit.
-      const start = settled && !motions.has(u.key) && leader ? posAt(leader, now) : undefined
-      placed.push({ u, m: moveTo(u.key, act, slot(theme.zones[act], k, gap), start, now) })
+      const isNew = settled && !motions.has(u.key)
+      // A new unit steps out of a portal; with portals off, a new subagent walks out from its main unit.
+      const start = isNew && !portals && leader ? posAt(leader, now) : undefined
+      const m = moveTo(u.key, act, slot(theme.zones[act], k, gap), start, now)
+      if (isNew && portals) arrivals.set(u.key, { ...m.to, t: now })
+      placed.push({ u, m })
     })
   }
-  for (const k of motions.keys()) if (!units.some(u => u.key === k)) motions.delete(k)
+  for (const [k, m] of motions) {
+    if (units.some(u => u.key === k)) continue
+    const look = looks.get(k)
+    if (portals && look) departures.set(k, { ...posAt(m, now), t: now, ...look })
+    motions.delete(k)
+  }
+  looks.clear()
+  for (const u of units) looks.set(u.key, { main: u.main, color: u.color })
+  for (const [k, d] of departures) if (now - d.t >= LEAVE_MS || motions.has(k)) departures.delete(k)
+  const leaving = lite ? [] : [...departures.values()]
+  for (const [k, a] of arrivals) if (now - a.t >= ARRIVE_MS || !motions.has(k)) arrivals.delete(k)
 
   // The characters, defined once and placed with <use>; a unit's team color comes in through --c and --c2
   // (custom properties reach into <use> copies), so another session costs a CSS rule, not another drawing.
-  const used = [...new Set(placed.map(p => p.u.color))]
+  const used = [...new Set([...placed.map(p => p.u.color), ...leaving.map(d => d.color)])]
   const symbols = [`<g id="u-m">${teamify(sprite.main)}</g>`, `<g id="u-s">${teamify(sprite.sub)}</g>`]
   const teams = used.map(c => `.c${sprite.colors.indexOf(c)}{--c:${c};--c2:${darker(c)}}`).join('')
   const props = ACTIVITIES.map(a => `<g id="p-${a}">${teamify(sprite.props[a])}</g>`) // team paint comes from the unit's --c, like the characters
@@ -230,6 +259,15 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
   @keyframes lvl{0%{opacity:0}3%{opacity:1}90%{opacity:1}100%{opacity:0}}
   .say{font-size:${r1(fs * 1.08)}px;font-weight:600;fill:#1c2433}
   @keyframes say{0%{opacity:0;transform:translateY(4px)}5%{opacity:1;transform:none}85%{opacity:1}100%{opacity:0}}
+  .gate{animation:gate ${ARRIVE_MS / 1000}s linear 1 both}
+  .arrive{animation:arrive ${ARRIVE_MS / 1000}s ease-out 1 both}
+  .gone{animation:gate ${LEAVE_MS / 1000}s linear 1 both}
+  .leave{animation:leave ${LEAVE_MS / 1000}s ease-in 1 both}
+  @keyframes leave{0%,30%{opacity:1;transform:none}42%{opacity:1;transform:scale(1.15)}62%,100%{opacity:0;transform:scale(.1)}}
+  .zap{animation:zap .18s step-end infinite}
+  @keyframes gate{0%{transform:scale(0)}14%{transform:scale(1.15)}20%,68%{transform:scale(1)}86%,100%{transform:scale(0)}}
+  @keyframes arrive{0%,22%{opacity:0;transform:scale(.15)}40%{opacity:1;transform:scale(1.18)}52%,100%{opacity:1;transform:none}}
+  @keyframes zap{50%{opacity:0}}
   @keyframes wb{50%{transform:translateY(-3px)}}
   @keyframes bob{50%{transform:translateY(-1.5px)}}
   @keyframes leg{from{transform:rotate(-24deg)}to{transform:rotate(24deg)}}
@@ -352,10 +390,16 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
         : `<rect width="${r1(barW)}" height="${h}" rx="${r1(1.6 * s)}" fill="${walking ? '#ffffff' : '#9aa4b0'}" fill-opacity=".7"/>`
       pieces.set(barId, `<g id="${barId}" transform="translate(${r1(-barW / 2)} ${r1(top)})"><rect width="${r1(barW)}" height="${h}" rx="${r1(1.6 * s)}" fill="#000" fill-opacity=".6"/>${fill}</g>`)
     }
-    out.push(`<g transform="translate(${r1(at.x)} ${r1(at.y)})"${walking ? ` class="walking${walk}"` : ''}>${stroll ? `<g class="${wander}">` : ''}<use href="#${ringId}"/>`
+    const come = lite ? undefined : arrivals.get(u.key)
+    const since = come ? `style="animation-delay:${-r1((now - come.t) / 1000)}s"` : ''
+    if (come) {
+      if (!pieces.has('gate')) pieces.set('gate', gateArt)
+      out.push(`<g transform="translate(${r1(come.x)} ${r1(come.y - 34 * s * k)}) scale(${r1(s * k * 1.5)})"><use href="#gate" class="gate c${i}" ${since}/></g>`)
+    }
+    out.push(`<g transform="translate(${r1(at.x)} ${r1(at.y)})"${walking ? ` class="walking${walk}"` : ''}>${come ? `<g class="arrive" ${since}>` : ''}${stroll ? `<g class="${wander}">` : ''}<use href="#${ringId}"/>`
       + `<g transform="${face}">${stroll ? `<g class="${turn}">` : ''}<use href="#u-${mk}" class="c${i}"/>${walking || stroll ? '' : `<use href="#p-${u.act}" class="c${i}"/>`}${stroll ? '</g>' : ''}</g>`
       + `${stroll ? `</g>` : lite ? '' : `<use href="#${barId}"/>`}`
-      + `${bubble ? `<g transform="translate(0 ${r1(top - fs * 0.6)})"><use href="#${bubble}" class="wb"/></g>` : ''}</g>`)
+      + `${bubble ? `<g transform="translate(0 ${r1(top - fs * 0.6)})"><use href="#${bubble}" class="wb"/></g>` : ''}${come ? '</g>' : ''}</g>`)
     // A boss fight (a failing test run): a monster beside the session's main unit, bigger with each failed run.
     const boss = u.main ? u.house.boss : undefined
     if (boss) {
@@ -378,6 +422,15 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
     if (bubble === 'wait' && !pieces.has('wait')) {
       pieces.set('wait', `<g id="wait">${shape('#ffb020')}<text y="${r1(-b * 0.52)}" text-anchor="middle" font-size="${r1(b * 0.85)}" font-weight="800" fill="#1a1206">!</text></g>`)
     }
+  }
+  for (const d of leaving) {
+    if (!pieces.has('gate')) pieces.set('gate', gateArt)
+    const size = s * (d.main ? 1 : 0.8)
+    const c = sprite.colors.indexOf(d.color)
+    const since = `style="animation-delay:${-r1((now - d.t) / 1000)}s"`
+    out.push(`<g transform="translate(${r1(d.x)} ${r1(d.y - 34 * size)}) scale(${r1(size * 1.5)})"><use href="#gate" class="gone c${c}" ${since}/></g>`
+      // It shrinks into the portal's middle.
+      + `<g transform="translate(${r1(d.x)} ${r1(d.y - 34 * size)})"><g class="leave" ${since}><g transform="translate(0 ${r1(34 * size)}) scale(${r1(s * (d.main ? 1 : SUB_K))})"><use href="#u-${d.main ? 'm' : 's'}" class="c${c}"/></g></g></g>`)
   }
   out.push(...talk) // speech bubbles over every unit
   if (pieces.size) out.push(`<defs>${[...pieces.values()].join('')}</defs>`)

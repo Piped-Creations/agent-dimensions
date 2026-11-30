@@ -31,7 +31,7 @@ const slotArt = (y: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="2
   + `<rect x=".5" y=".5" width="21" height="${SLOT_H - 1}" rx="5" fill="#ffffff0b" stroke="#ffffff22"/><text x="11" y="14.5" text-anchor="middle" font-size="12">${ARTIFACT}</text></svg>`
 /** The Git slot: a branch in its state's color. */
 const gitArt = (color: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="${SLOT_H}" viewBox="0 0 22 ${SLOT_H}"><rect width="22" height="${SLOT_H}" fill="${FOOT}"/>`
-  + `<rect x=".5" y=".5" width="21" height="${SLOT_H - 1}" rx="5" fill="${color}" fill-opacity=".12" stroke="${color}" stroke-opacity=".6"/>`
+  + `<rect x=".5" y=".5" width="21" height="${SLOT_H - 1}" rx="5" fill="#ffffff0b" stroke="#ffffff22"/>`
   + `<g transform="translate(11 10) scale(.8) translate(-11.25 -10)" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round"><path d="M8 7v6M14.5 9c0 2.6-6.5 1.2-6.5 4"/><circle cx="8" cy="5.2" r="1.8"/><circle cx="8" cy="14.8" r="1.8"/><circle cx="14.5" cy="7.2" r="1.8"/></g></svg>`
 /** About how many columns a label takes: an emoji takes two. */
 const wide = (text: string) => [...text].reduce((n, ch) => n + ((ch.codePointAt(0) ?? 0) > 0x2000 ? 2 : 1), 0)

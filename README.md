@@ -57,7 +57,7 @@ Install the Claude Code mod at https://github.com/Piped-Creations/agent-dimensio
    claude plugin install agent-dimensions --marketplace Piped-Creations/agent-dimensions
    ```
 
-2. If it reports `Installed agent-dimensions`, tell the user it's installed and loads in sessions started from now on. In a new session, `/portal` opens the map.
+2. If it reports `Successfully installed plugin: agent-dimensions`, tell the user it's installed and loads in sessions started from now on. In a new session, `/portal` opens the map.
 3. If it fails, show the user the error. Don't retry with different flags.
 
 ## Install it yourself
@@ -118,7 +118,7 @@ Under the cards are three tabs, one open at a time: **⚙ Settings** (dimension,
 | `/portal dimensions` | List the dimensions |
 | `/portal <name>` | Step through to a dimension, e.g. `/portal neon` |
 | `/portal key on\|off` | Show or hide the key |
-| `/portal intro on\|off` | Play the portal when the map opens and when you switch dimensions (desktop), or not |
+| `/portal intro on\|off` | Portals when the map opens, when you switch dimensions, and when agents arrive and leave (desktop), or none |
 | `/portal cards full\|medium\|basic` | Full sheets, medium cards, or basic ones |
 | `/portal sound all\|minimal\|off` | Every sound, only the ones that need you (waiting, done), or none |
 | `/portal notify all\|minimal\|off` | Every system notification, only an agent waiting on you or a turn of over 2 minutes done (the default), or none |

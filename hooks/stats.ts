@@ -246,7 +246,7 @@ export const GUIDE: [string, string][] = [
   ['👹 Boss', 'a failing test run. It falls when the tests pass, and drops loot.'],
   ['📋 Quests', "Claude's own to-do list for the task."],
   ['Git', "the branch icon at the left of a card's last line. Green: all saved. Amber: files not committed. Blue: commits not pushed. Red: conflicts. Hover it for the branch, worktree, commits and more."],
-  ['⚡ Portal', 'plays as the map opens and between dimensions. Off in Settings or with /portal intro off.'],
+  ['⚡ Portal', 'plays as the map opens, between dimensions, and as agents arrive and leave. Off in Settings or with /portal intro off.'],
   ['🔔 Notifications', 'in Settings: All (also a test that failed 3 times, and low health), Minimal (an agent waiting on you, and a turn of over 2 minutes done), or Off.'],
   ['🔊 Sound', 'in Settings: All, Minimal (only an agent waiting on you, and a turn done), or Off.'],
   ['More ▾', 'on a medium card: opens it to its full sheet (loot, badges, quests, every bar). One card is open at a time.'],

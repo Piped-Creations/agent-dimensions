@@ -19,7 +19,7 @@ import { CHATS, sayFor } from './say'
 import { BADGES, cacheHit, cacheTtl, className, fight, focusOf, hpOf, levelOf, lootIcon, LOW_HP, POTION_HP, reportText, sessionHp, VETERAN_LEVEL, xpOf } from './stats'
 import type { Usage } from './stats'
 import type { Chat, Say } from './say'
-import { INTRO_MS, PORTAL_MS, portalSvg } from './portal'
+import { HIDDEN_MS, INTRO_MS, PORTAL_MS, portalSvg } from './portal'
 import { MAP_H, MAP_W, rtsOverlay } from './rts'
 import { RTS_THEMES } from './rts-themes'
 import { VMAPS } from './vmaps'
@@ -224,10 +224,11 @@ let inTerminal = false
 const themesHere = () => (inTerminal ? TERM_LIST : MAP_LIST)
 
 /** Switches the theme of the surface the pane is on, here and for every session opened from now on. */
-// The map as last drawn, and the portal playing over it: from that map where the dimension changed, else (the pane was
-// just opened) from its title screen.
-let lastMap: { key: string; svg: string; width: number; height: number } | undefined
-let portal: { svg: string; width: number; height: number; until: number } | undefined
+// The map as last shown, and the portal playing over it: between dimensions the one left (`from`) is shown until it is
+// hidden (`hiddenAt`). It is kept a while after it has played, as a busy app starts it late.
+const LATE_MS = 4000
+let lastMap: { key: string; svg: string } | undefined
+let portal: { svg: string; width: number; height: number; from?: string; hiddenAt: number; until: number } | undefined
 
 async function setTheme($: EngineInterface, name: string) {
   // (A state reference is named where it is used: the engine reads it off the source.)
@@ -975,7 +976,7 @@ export const register: Register = on => {
       const side = lay.mode === 'side' && !cardsOnly
       deckTop = lay.above
       const mapW = lay.mapW
-      const draw = (w: number, lite = false, scenery: string | undefined = vmap) => rtsOverlay(rts, sprite, list, w, now, scenery, false, cfg.key, lite, 0, cfg.chat, false)
+      const draw = (w: number, lite = false, scenery: string | undefined = vmap) => rtsOverlay(rts, sprite, list, w, now, scenery, false, cfg.key, lite, 0, cfg.chat, false, cfg.intro)
       let drawn = draw(mapW)
       // Past the pane's limit the picture would not show at all: draw the crowd lighter, then without scenery.
       if (drawn.svg.length > SVG_MAX) drawn = draw(mapW, true)
@@ -985,19 +986,18 @@ export const register: Register = on => {
       if (portal && now >= portal.until) portal = undefined
       if (!cardsOnly) {
         if (cfg.intro && lastMap?.key !== rts.key) {
-          // The map left behind is drawn within the portal's picture: left out where the two are too big for one.
-          let art = portalSvg(rts, lastMap?.width ?? width, lastMap?.height ?? height, lastMap?.svg)
-          let ms = lastMap ? PORTAL_MS : INTRO_MS
-          if (art.length > SVG_MAX) [art, ms] = [portalSvg(rts, width, height), INTRO_MS]
-          portal = { svg: art, width, height, until: now + ms }
+          const ms = (lastMap ? PORTAL_MS : INTRO_MS) + LATE_MS
+          portal = { svg: portalSvg(rts, width, height, lastMap !== undefined, now), width, height, from: lastMap?.svg, hiddenAt: now + HIDDEN_MS, until: now + ms }
+          if (lastMap) $.clock.after(HIDDEN_MS, () => $.ui.invalidate('ui.render'))
           $.clock.after(ms + 100, () => $.ui.invalidate('ui.render'))
         }
-        lastMap = { key: rts.key, svg, width, height }
       }
+      const shownMap = portal?.from !== undefined && now < portal.hiddenAt ? portal.from : svg
+      if (!cardsOnly) lastMap = { key: rts.key, svg: shownMap }
       // Laid over the map, so a map redrawn meanwhile does not start it again.
       const picture = cardsOnly ? null : (
         <Box key="world" width={Math.ceil(width / COL_PX)} flexShrink={0}>
-          <Svg source={svg} width={width} height={height} alt={alt} />
+          <Svg source={shownMap} width={width} height={height} alt={alt} />
           {portal && (
             <Box key="portal" position="absolute" top={0} left={0} width={Math.ceil(width / COL_PX)} flexShrink={0}>
               <Svg source={portal.svg} width={width} height={height} alt={`A portal opens on ${rts.title}`} />

@@ -1,23 +1,26 @@
 import { expect, test } from 'claude-code/testing'
 
 import { portalSvg } from './portal'
+import { rtsOverlay } from './rts'
 import { RTS_THEMES } from './rts-themes'
+import { spriteFor } from './sprites'
 
-test('every dimension has a portal, with a title screen or the map it leaves round it', () => {
+test('every dimension has a portal, with a title screen on opening', () => {
   for (const t of RTS_THEMES) {
     const intro = portalSvg(t, 1200, 670)
     expect(intro).toContain('AGENT DIMENSIONS')
     expect(intro).toContain(`STEPPING THROUGH TO ${t.title.toUpperCase()}`)
     expect(intro.length).toBeLessThan(40_000)
-    const step = portalSvg(t, 1200, 670, '<svg id="left"/>')
-    expect(step).toContain('<g mask="url(#pt-m)"><svg id="left"/></g>')
+    const step = portalSvg(t, 1200, 670, true)
     expect(step.includes('AGENT DIMENSIONS')).toBe(false)
+    for (const art of [intro, step]) expect(/mask|NaN|undefined/.test(art)).toBe(false) // masks redrawn each frame froze the app
   }
 })
 
 for (const intro of [undefined, false]) {
   test(`the portal plays once on opening and once on switching (setting: ${intro ?? 'default'})`, async ($, on) => {
     let theme = 'neon'
+    let map = ''
     const waits: number[] = []
     on('session.id', () => ({ value: 'x' }) as never)
     on('store.get', (_, e) => ({ value: (e as { key: string }).key === 'intro' ? intro : undefined }) as never)
@@ -29,7 +32,9 @@ for (const intro of [undefined, false]) {
     const portals = async () => {
       const ui = await $.ui.mount({ plugin: 'agent-dimensions', component: 'Pane', requestId: 'agent-dimensions', surface: 'desktop',
         props: { title: 'x', isFocused: false, bodyColumns: 120, placement: 'dock', scroll: { offset: 0, bodyRows: 50 }, view: {} } } as never)
-      const found = (await ui.findAll({ type: 'Svg' })).filter(s => String(s.props.alt).startsWith('A portal opens on')).map(s => String(s.props.source))
+      const all = await ui.findAll({ type: 'Svg' })
+      map = String(all.find(s => / agents, \d+ busy$/.test(String(s.props.alt)))!.props.source)
+      const found = all.filter(s => String(s.props.alt).startsWith('A portal opens on')).map(s => String(s.props.source))
       await ui.unmount()
       return found
     }
@@ -42,7 +47,32 @@ for (const intro of [undefined, false]) {
     expect(step).toHaveLength(intro === false ? 0 : 1)
     if (intro !== false) {
       expect(step[0]!.includes('CATS')).toBe(true)
-      expect(step[0]!.includes('Record shop')).toBe(true) // Neon City, left behind round it
+      expect(map).toContain('Record shop') // Neon City, left behind, till the portal hides it
+      const from = Date.now()
+      while (Date.now() - from < 1450) await Promise.resolve()
+      expect(await portals()).toEqual(step)
+      expect(map.includes('Record shop')).toBe(false)
     }
   })
 }
+
+test('a new agent steps out of a portal once; those there at first, and with portals off, do not', () => {
+  const t = RTS_THEMES.find(one => one.key === 'reef')!
+  const agent = (id: string) => ({ id, label: id, type: id === 'main' ? 'main' : 'x', mode: 'work', place: 'forge', since: 0 })
+  const draw = (ids: string[], now: number, portals = true) =>
+    rtsOverlay(t, spriteFor(t.key), [{ id: 's', name: 's', cwd: '/', updated: now, ended: false, villagers: ids.map(agent) } as never], 900, now, undefined, false, true, false, 0, 'auto', false, portals).svg
+  const gates = (svg: string) => svg.split('href="#gate"').length - 1
+  expect(gates(draw(['main'], 1000))).toBe(0)
+  expect(gates(draw(['main', 'a'], 2000))).toBe(1)
+  // Redrawn meanwhile, it goes on from where it was.
+  expect(draw(['main', 'a'], 2500)).toContain('animation-delay:-0.5s')
+  expect(gates(draw(['main', 'a'], 4500))).toBe(0)
+  expect(gates(draw(['main', 'a', 'b'], 5000, false))).toBe(0)
+  // One that leaves steps into a portal, once; it comes back by another.
+  const left = draw(['main', 'a'], 8000)
+  expect(gates(left)).toBe(1)
+  expect(left).toContain('class="leave"')
+  expect(gates(draw(['main', 'a'], 10_000))).toBe(0)
+  expect(draw(['main', 'a', 'b'], 11_000)).toContain('class="arrive"')
+  expect(gates(draw(['main', 'a'], 14_000, false))).toBe(0)
+})
