@@ -1,5 +1,7 @@
 # Agent Dimensions
 
+**[agentdimensions.com](https://agentdimensions.com)**
+
 A Claude Code mod that turns your sessions into an RTS-style map. Every session and its agents walk around as characters, heading to the area for what they're doing: reading code, editing files, running commands, web and MCP, or planning. Idle agents wander.
 
 ![Neon City dimension](screenshots/neon.jpg)

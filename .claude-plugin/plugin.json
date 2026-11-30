@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Watch every Claude Code session and its agents as characters on an RTS-style map: tribe, office, space, pirates and more",
   "author": { "name": "Piped Creations", "url": "https://github.com/Piped-Creations" },
-  "homepage": "https://github.com/Piped-Creations/agent-dimensions",
+  "homepage": "https://agentdimensions.com",
   "repository": "https://github.com/Piped-Creations/agent-dimensions",
   "types": "./types/index.d.ts"
 }
