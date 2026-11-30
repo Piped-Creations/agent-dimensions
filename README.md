@@ -2,7 +2,13 @@
 
 A Claude Code mod that turns your sessions into an RTS-style map. Every session and its agents walk around as characters, heading to the area for what they're doing: reading code, editing files, running commands, web and MCP, or planning. Idle agents wander.
 
-![Neon City theme](screenshots/neon.png)
+![Neon City theme](screenshots/neon.jpg)
+
+## Agent cards
+
+Every session gets an RPG character sheet: level, health, focus, loot, badges, quests and even boss fights, with chat built in. [How to read a card](#cards).
+
+<img src="screenshots/cards.jpg" width="640" alt="A full card with a boss fight, loot, badges and quests, beside two medium cards: one leveling up, one waiting for you">
 
 ## Themes
 
@@ -10,7 +16,7 @@ Switch with `/village theme <name>`.
 
 | | |
 |---|---|
-| **Neon City** (`neon`)<br><img src="screenshots/neon.png" width="420"> | **Tribe** (`tribe`)<br><img src="screenshots/tribe.jpg" width="420"> |
+| **Neon City** (`neon`)<br><img src="screenshots/neon.jpg" width="420"> | **Tribe** (`tribe`)<br><img src="screenshots/tribe.jpg" width="420"> |
 | **Dashboard** (`dashboard`)<br><img src="screenshots/dashboard.jpg" width="420"> | **Office** (`office`)<br><img src="screenshots/office.jpg" width="420"> |
 | **Cats** (`cats`)<br><img src="screenshots/cats.jpg" width="420"> | **Aliens** (`aliens`)<br><img src="screenshots/aliens.jpg" width="420"> |
 | **Space Station** (`space`)<br><img src="screenshots/space.jpg" width="420"> | **Trippy** (`trippy`)<br><img src="screenshots/trippy.jpg" width="420"> |
@@ -94,11 +100,11 @@ Along the bottom of each card:
 - **Speech bubbles:** agents say what they're doing ("Editing rts.ts", "Googling …").
 - **Helpers:** subagents get small dashed cards in their main agent's color, with a class like [Scout], [Strategist] or [Adventurer].
 - **Level ups:** a small note pops over the card's model line (the card doesn't grow), and sparkles appear over the agent on the map.
-- **Loot:** a finished helper leaves its report in a loot slot (📜 Scout, 🗺️ Strategist, ⚔️ Adventurer …). Hover a slot to read the task and report. New reports stay lit for 10 minutes so you know to look.
-- **Boss fights:** a failing test run (`npm test`, `pytest`, `cargo test` …) summons a 👹 beside the session, growing with each failed run. Passing tests slay it, drop loot and earn the 🗡️ Bugslayer badge.
+- **Loot:** a finished helper leaves its report in a loot slot (📜 Scout, 🗺️ Strategist, ⚔️ Adventurer …). Hover a slot to read whose it was, the task and the report. New reports stay lit for 10 minutes so you know to look.
+- **Boss fights:** a failing test run (`npm test`, `pytest`, `cargo test` …) summons a 👹 beside the session on the map and on its card, growing with each failed run. Passing tests slay it, drop loot and earn the 🗡️ Bugslayer badge.
 - **Quests:** the main agent's to-do list, with a done count. Hover it to read the list.
-- **Achievements:** 🖼️ Publisher, 🎉 Full party, 💎 Millionaire, ⭐ Veteran, ✅ Questmaster, 🦉 Night owl, 🧪 Alchemist and 🗡️ Bugslayer. Each card lights the ones its session earned. Hover any badge to see how to earn it.
-- **Published artifacts:** a newly published artifact puts a blue picture bubble over its agent for about a minute. The **🖼️ Published** tab lists the six newest across all your sessions.
+- **Achievements:** 🖼️ Publisher, 🎉 Full party, 💎 Millionaire, ⭐ Veteran, ✅ Questmaster, 🦉 Night owl, 🧪 Alchemist and 🗡️ Bugslayer. A full card shows all eight and lights the ones its session earned. Hover any badge to see how to earn it.
+- **Published artifacts:** a newly published artifact puts a blue picture bubble over its agent for about a minute. The **🖼️ Published** tab, under the cards and under the terminal board, links to the six newest across all your sessions.
 - **Sounds:** each theme has its own chimes for *waiting for you*, *level up*, *done* and *loot*.
 
 ## Settings
