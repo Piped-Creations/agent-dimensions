@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agent Dimensions: your Claude Code agents, alive on a map</title>
+<meta name="description" content="A Claude Code mod that turns every session and its agents into characters on a living map. Twelve dimensions, RPG character sheets, boss fights for failing tests. Step through with /portal.">
+<meta name="theme-color" content="#12061f">
+<link rel="canonical" href="https://agentdimensions.com/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Agent Dimensions: your agents just got a city">
+<meta property="og:description" content="A Claude Code mod. Every session and its agents walk a living map, in twelve dimensions. RPG sheets, loot, boss fights. Step through with /portal.">
+<meta property="og:url" content="https://agentdimensions.com/">
+<meta property="og:image" content="https://agentdimensions.com/assets/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Agent Dimensions: the Neon City map at sunset with agents at work, seen through a glowing portal ring.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Agent Dimensions: your agents just got a city">
+<meta name="twitter:description" content="A Claude Code mod. Every session and its agents walk a living map, in twelve dimensions. Step through with /portal.">
+<meta name="twitter:image" content="https://agentdimensions.com/assets/og.jpg">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preload" href="assets/fonts/anton-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+<script>document.documentElement.classList.add("js")</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav" id="nav">
+  <a class="brand" href="#top" aria-label="Agent Dimensions, back to top">
+    <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><use href="#mark"/></svg>
+    <span>Agent Dimensions</span>
+  </a>
+  <nav aria-label="Sections">
+    <a href="#city">The city</a>
+    <a href="#portal">Portal run</a>
+    <a href="#cards">Cards</a>
+    <a href="#where">Where</a>
+    <a href="#install">Install</a>
+  </nav>
+  <div class="nav-tools">
+    <button class="chip-btn" id="motionBtn" type="button" aria-pressed="true" title="Pause or play the page's motion">Motion: on</button>
+    <button class="chip-btn" id="soundBtn" type="button" aria-pressed="false" title="Each dimension's own level-up chime, played as you step through">Sound: off</button>
+    <a class="chip-btn gh" href="https://github.com/Piped-Creations/agent-dimensions">GitHub</a>
+  </div>
+</header>
+
+<!-- shared symbols: the mark, a palm -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="mk-ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2ee6d6"/><stop offset=".5" stop-color="#ff4fa3"/><stop offset="1" stop-color="#ffb347"/></linearGradient>
+    <linearGradient id="mk-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a0f6b"/><stop offset=".55" stop-color="#ff4fa3"/><stop offset="1" stop-color="#ffb347"/></linearGradient>
+    <clipPath id="mk-clip"><circle cx="16" cy="16" r="10"/></clipPath>
+    <symbol id="mark" viewBox="0 0 32 32">
+      <g clip-path="url(#mk-clip)">
+        <rect x="4" y="4" width="24" height="24" fill="url(#mk-sky)"/>
+        <circle cx="16" cy="19" r="6" fill="#fff0a8"/>
+        <rect x="4" y="19.5" width="24" height="10" fill="#0e6f7c"/>
+        <rect x="11" y="21.5" width="10" height="1.4" rx=".7" fill="#fff0a8" opacity=".85"/>
+        <rect x="13" y="24.2" width="6" height="1.2" rx=".6" fill="#fff0a8" opacity=".6"/>
+      </g>
+      <circle cx="16" cy="16" r="11.5" fill="none" stroke="url(#mk-ring)" stroke-width="3.4"/>
+    </symbol>
+    <symbol id="palm" viewBox="0 0 250 420">
+      <path d="M96 420 C92 330 104 250 120 150 L130 152 C118 252 110 330 112 420Z"/>
+      <g transform="translate(125 150)">
+        <path d="M0 0 C-30 -50 -85 -52 -118 -20 C-80 -34 -40 -26 0 0Z"/>
+        <path d="M0 0 C-40 -22 -92 -2 -108 46 C-78 14 -40 4 0 0Z"/>
+        <path d="M0 0 C-14 -58 12 -108 58 -124 C28 -92 12 -50 0 0Z"/>
+        <path d="M0 0 C30 -52 82 -58 116 -28 C78 -38 38 -26 0 0Z"/>
+        <path d="M0 0 C42 -16 86 10 96 56 C70 22 36 6 0 0Z"/>
+        <path d="M0 0 C-22 30 -22 72 -2 104 C-10 66 -6 32 0 0Z"/>
+        <path d="M0 0 C-48 -40 -70 -86 -52 -128 C-48 -86 -28 -44 0 0Z"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<main id="main">
+
+<!-- ============================ HERO ============================ -->
+<section class="hero" id="top" aria-labelledby="h-hero">
+  <div class="sky" aria-hidden="true"><div class="stars"></div></div>
+  <div class="hero-copy">
+    <div class="sun" aria-hidden="true"><i></i></div>
+    <p class="kicker">A mod for Claude Code</p>
+    <h1 id="h-hero" class="title"><span>Agent</span> <span>Dimensions</span></h1>
+    <p class="tagline">Your agents just got a city.</p>
+    <p class="lede">Every Claude Code session and its agents become characters on a living map. They walk to where the work is, flag you down when they need you, and level up as they go. Twelve dimensions. One command: <code>/portal</code>.</p>
+    <p class="cta">
+      <a class="btn primary" href="#install">Install</a>
+      <a class="btn ghost" href="#portal">Step through <span aria-hidden="true">↓</span></a>
+    </p>
+  </div>
+  <figure class="screen hero-screen">
+    <svg class="palm p1" viewBox="0 0 250 420" aria-hidden="true"><use href="#palm"/></svg>
+    <svg class="palm p2" viewBox="0 0 250 420" aria-hidden="true"><use href="#palm"/></svg>
+    <svg class="palm p3" viewBox="0 0 250 420" aria-hidden="true"><use href="#palm"/></svg>
+    <svg class="palm p4" viewBox="0 0 250 420" aria-hidden="true"><use href="#palm"/></svg>
+    <figcaption class="screen-tag"><b class="live-dot" aria-hidden="true"></b> Live · Neon City · the mod's real map, drawn in your browser from mock sessions</figcaption>
+    <div class="map" id="heroMap" role="img" aria-label="The Neon City map: a sunset beach city where characters for the sessions web-app, api, docs and infra walk between the Record shop, Body shop, Speed strip, Marina pier, Club Aurora and Sandbar motel."></div>
+    <noscript><img src="assets/screenshots/neon.jpg" width="1780" height="1448" alt="Neon City: a sunset beach city map with agents at work, and their cards underneath."></noscript>
+  </figure>
+</section>
+
+<!-- ============================ THE CITY ============================ -->
+<section class="city" id="city" aria-labelledby="h-city">
+  <div class="wrap">
+    <p class="kicker">How the city works</p>
+    <h2 id="h-city" class="display">Stop reading logs.<br>Watch them work.</h2>
+    <ol class="rules">
+      <li>
+        <span class="num" aria-hidden="true">1</span>
+        <h3>Everyone shows up</h3>
+        <p>Every session walks the map as a character, in its own color. Its subagents tag along as smaller helpers.</p>
+      </li>
+      <li>
+        <span class="num" aria-hidden="true">2</span>
+        <h3>They go where the work is</h3>
+        <p>Reading code, editing files, running commands, web and MCP, planning: each has its own area. Idle agents wander.</p>
+      </li>
+      <li>
+        <span class="num" aria-hidden="true">3</span>
+        <h3>They flag you down</h3>
+        <p>An agent waiting on you, for a permission prompt or a question, gets an amber <b class="bang">!</b> over its head.</p>
+      </li>
+    </ol>
+
+    <div class="dispatch">
+      <div class="dispatch-panel">
+        <h3 class="display small">You're dispatch.</h3>
+        <p>Send <b class="team">web-app</b> to work and watch it walk there. This is what Claude does all day, by itself.</p>
+        <div class="acts" id="acts" role="group" aria-label="Send web-app to an area"></div>
+        <div class="acts extra" role="group" aria-label="More">
+          <button type="button" class="act alt" id="actHelper" aria-pressed="false"><span class="dot" style="--d:#3bb8ff"></span><span><b>Send a helper</b><small>a subagent walks out</small></span></button>
+          <button type="button" class="act alt" id="actWait" aria-pressed="false"><span class="dot" style="--d:#ffb020"></span><span><b>Needs you</b><small>a permission prompt</small></span></button>
+        </div>
+        <p class="dispatch-say" id="dispatchSay" role="status" aria-live="polite">web-app is resting at the Sandbar motel.</p>
+      </div>
+      <figure class="screen dispatch-screen">
+        <div class="map" id="cityMap" role="img" aria-label="The Neon City map with the web-app session's character, which walks to the area you choose."></div>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ PORTAL RUN ============================ -->
+<section class="run" id="portal" aria-labelledby="h-run">
+  <div class="run-intro wrap">
+    <p class="kicker">The portal run</p>
+    <h2 id="h-run" class="display">Twelve dimensions.<br>Same agents. Whole new world.</h2>
+    <p class="lede">Same sessions, same work, different universe. Keep scrolling to get pulled through, tap a portal, or type the command like you would in Claude Code.</p>
+  </div>
+  <noscript><p class="wrap nojs-note">The portal run needs JavaScript. The twelve dimensions are Neon City (<code>neon</code>), Cats (<code>cats</code>), Medieval (<code>medieval</code>), Space Station (<code>space</code>), Pirates (<code>pirates</code>), Trippy (<code>trippy</code>), Office (<code>office</code>), Aliens (<code>aliens</code>), Reef (<code>reef</code>), Tribe (<code>tribe</code>), Bytes (<code>bytes</code>) and Dashboard (<code>dashboard</code>). Pictures of each are in the <a href="https://github.com/Piped-Creations/agent-dimensions#dimensions">README</a>.</p></noscript>
+  <div class="run-track" id="runTrack">
+    <div class="stage" id="stage">
+      <div class="layer is-a" id="layer0"></div>
+      <div class="layer is-b" id="layer1"></div>
+      <canvas class="fx" id="fx" aria-hidden="true"></canvas>
+      <button type="button" class="seed" id="seedBtn"><span class="seed-label">Next · <b id="seedName">Cats</b></span></button>
+      <div class="hud">
+        <form class="cmd" id="cmd" autocomplete="off">
+          <label for="cmdIn" class="vh">Portal command</label>
+          <span class="prompt" aria-hidden="true">&gt;</span>
+          <input id="cmdIn" name="c" type="text" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off" value="/portal " aria-describedby="cmdOut" enterkeyhint="go">
+          <button type="submit" class="go">Go</button>
+          <output id="cmdOut" for="cmdIn" aria-live="polite">Try <kbd>/portal cats</kbd> or <kbd>/portal dimensions</kbd>. Arrow keys hop worlds.</output>
+        </form>
+        <nav class="picker" id="picker" aria-label="Dimensions"></nav>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ CARDS ============================ -->
+<section class="cards" id="cards" aria-labelledby="h-cards">
+  <div class="wrap">
+    <p class="kicker">Agent cards</p>
+    <h2 id="h-cards" class="display">Every session gets<br>a character sheet.</h2>
+    <p class="lede">Level, health, focus, loot, badges, quests and boss fights, with chat built in. This is the mod's real card. Pick a part to see what it means, or hover the card for the mod's own notes.</p>
+
+    <div class="sheet-grid">
+      <div class="sheet-col">
+        <div class="sheet-wrap" id="sheetWrap">
+          <div class="sheet" id="sheet"></div>
+          <div class="hl" id="hl" aria-hidden="true"></div>
+        </div>
+        <noscript><img src="assets/screenshots/cards.jpg" width="1179" height="847" alt="A full agent card with a boss fight, loot, badges and quests, beside two medium cards."></noscript>
+      </div>
+
+      <div class="sheet-side">
+        <div class="hots" id="hots" role="group" aria-label="Parts of the card"></div>
+        <div class="hot-note" id="hotNote" role="status" aria-live="polite"></div>
+      </div>
+
+      <div class="arena" id="arena">
+        <h3 class="display small">Boss fight</h3>
+        <p>A failing test run summons the dimension's own boss, on the map and on the card. It grows with every failed run. Make the tests pass to slay it.</p>
+        <div class="arena-ring"><div class="boss-art" id="bossArt" role="img" aria-label=""></div></div>
+        <p class="arena-say" id="arenaSay" role="status" aria-live="polite"></p>
+        <p class="arena-btns">
+          <button type="button" class="btn danger" id="failBtn">Fail <code>npm test</code></button>
+          <button type="button" class="btn win" id="passBtn">Make them pass</button>
+        </p>
+      </div>
+    </div>
+
+    <h3 class="display small roster-h">Every dimension has its own boss</h3>
+    <div class="roster" id="roster" role="group" aria-label="Choose a dimension's boss"></div>
+  </div>
+</section>
+
+<!-- ============================ WHERE ============================ -->
+<section class="where" id="where" aria-labelledby="h-where">
+  <div class="wrap">
+    <p class="kicker">Where it works</p>
+    <h2 id="h-where" class="display">Desktop gets the map.<br>Terminal gets the board.</h2>
+    <div class="where-grid">
+      <article class="tile">
+        <h3>Claude Code desktop app</h3>
+        <p class="sub">Code tab</p>
+        <p>The full map, in every dimension. It opens by itself, with the cards under it. Your terminal sessions show up on it too.</p>
+      </article>
+      <article class="tile">
+        <h3>Claude Code in a terminal</h3>
+        <p class="sub">Opens when you run <code>/portal</code></p>
+        <p>A board of panels, one per area, for each dimension. Busy agents spin, resting ones show <code>zz</code>, and anyone waiting on you is flagged in amber at the top. The terminal also has two pixel towns of its own: Cozy Town (<code>town</code>) and Crab Beach (<code>beach</code>).</p>
+      </article>
+      <article class="tile off">
+        <h3>VS Code extension, mobile, claude.ai</h3>
+        <p class="sub">Not here</p>
+        <p>Nothing shows: they don't show mod panes.</p>
+      </article>
+    </div>
+    <figure class="term">
+      <img src="assets/screenshots/terminal.png" width="1263" height="648" loading="lazy" decoding="async" alt="Terminal mode: the Medieval dimension as six panels (Scriptorium, Builders yard, Blacksmith, Quest road, War table, Old oak) listing each session's agents, with 'Waiting for you: api' flagged in amber at the top.">
+      <figcaption>Terminal mode, in the Medieval dimension.</figcaption>
+    </figure>
+
+    <div class="privacy" id="privacy">
+      <h3 class="display small">What it touches</h3>
+      <p class="lede">The mod makes no network requests of its own and collects no analytics. On your computer, it:</p>
+      <ul>
+        <li><b>Reads</b> Claude Code's session files under <code>~/.claude/projects</code>, to find open sessions and count the tokens that give XP; a session's latest messages, for its bubbles and chat; and the start of a page you publish as an artifact, for its title.</li>
+        <li><b>Runs</b> <code>git</code> (read-only: status, last commit) in the folder a session works in. On Windows it also runs PowerShell, to see which Claude sessions are open and to play sounds.</li>
+        <li><b>Writes</b> one report per session to <code>~/.claude/village</code>, so the sessions on your computer can show each other. A report untouched for a week is deleted the next time a session starts. Settings and badges go in Claude Code's plugin storage.</li>
+        <li><b>Sends</b> a message to a session only when you send one from a card's chat, which uses tokens like any other prompt. A potion compacts the session only after you confirm.</li>
+      </ul>
+      <p class="fine">Claude Code itself talks to Anthropic as usual. The map and cards show folder names and branches, so check before you share a screenshot. The full list is in the <a href="https://github.com/Piped-Creations/agent-dimensions#privacy">README</a>.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ INSTALL ============================ -->
+<section class="install" id="install" aria-labelledby="h-install">
+  <div class="sky low" aria-hidden="true">
+    <div class="sun"><i></i></div>
+    <svg class="palm p1" viewBox="0 0 250 420"><use href="#palm"/></svg>
+    <svg class="palm p4" viewBox="0 0 250 420"><use href="#palm"/></svg>
+  </div>
+  <div class="wrap">
+    <p class="kicker">Install</p>
+    <h2 id="h-install" class="display">Get your agents<br>out of the scrollback.</h2>
+
+    <div class="ways">
+      <article class="way lead">
+        <h3><span class="way-n">A</span> Have your agent do it</h3>
+        <p>Paste this into Claude Code:</p>
+        <div class="code"><pre><code id="c1">Install the Claude Code mod at https://github.com/Piped-Creations/agent-dimensions by following the "For agents" section of its README.</code></pre><button type="button" class="copy" data-copy="c1">Copy</button></div>
+      </article>
+      <article class="way">
+        <h3><span class="way-n">B</span> At the prompt</h3>
+        <p>In a terminal Claude Code session:</p>
+        <div class="code"><pre><code id="c2">/plugin install agent-dimensions --marketplace Piped-Creations/agent-dimensions</code></pre><button type="button" class="copy" data-copy="c2">Copy</button></div>
+        <p class="fine">Answer <code>y</code> to add the marketplace, then press Enter for the user scope.</p>
+      </article>
+      <article class="way">
+        <h3><span class="way-n">C</span> From a shell</h3>
+        <p>Anywhere the <code>claude</code> command works:</p>
+        <div class="code"><pre><code id="c3">claude plugin install agent-dimensions --marketplace Piped-Creations/agent-dimensions</code></pre><button type="button" class="copy" data-copy="c3">Copy</button></div>
+      </article>
+      <article class="way">
+        <h3><span class="way-n">D</span> In the desktop app</h3>
+        <p>Click <b>+</b> next to the prompt box, then <b>Plugins</b>, <b>Add marketplace</b> with:</p>
+        <div class="code"><pre><code id="c4">Piped-Creations/agent-dimensions</code></pre><button type="button" class="copy" data-copy="c4">Copy</button></div>
+        <p class="fine">Then <b>Add plugin</b>.</p>
+      </article>
+    </div>
+    <p class="after">It loads in sessions started from now on. In a new session, <code>/portal</code> opens the map.</p>
+
+    <div class="drive">
+      <h3 class="display small">Then drive it</h3>
+      <dl class="cmds">
+        <div><dt><code>/portal</code></dt><dd>Open the map</dd></div>
+        <div><dt><code>/portal dimensions</code></dt><dd>List the dimensions</dd></div>
+        <div><dt><code>/portal &lt;name&gt;</code></dt><dd>Step through to a dimension, e.g. <code>/portal neon</code></dd></div>
+        <div><dt><code>/portal cards full|medium|basic</code></dt><dd>Full sheets, medium cards, or basic ones</dd></div>
+        <div><dt><code>/portal chat auto|chatty|normal|quiet|off</code></dt><dd>How much agents say in bubbles</dd></div>
+        <div><dt><code>/portal sound all|minimal|off</code></dt><dd>Every sound, only the ones that need you, or none</dd></div>
+        <div><dt><code>/portal notify all|minimal|off</code></dt><dd>Every system notification, only the ones that need you (the default), or none</dd></div>
+        <div><dt><code>/portal layout auto|side|stacked|map|agents</code></dt><dd>On the desktop: how the map and cards share the pane</dd></div>
+        <div><dt><code>/portal key on|off</code></dt><dd>Show or hide the key</dd></div>
+      </dl>
+      <p class="fine">The same switches live under the cards, in the <b>Settings</b> tab, next to <b>Published</b> and <b>Guide</b>.</p>
+    </div>
+
+    <div class="final">
+      <a class="btn primary big" href="https://github.com/Piped-Creations/agent-dimensions">Get it on GitHub</a>
+      <p class="license"><b>Free to use at home and at work.</b> You may not sell, redistribute or rebrand it. Pull requests are welcome. The full terms are in the <a href="https://github.com/Piped-Creations/agent-dimensions">repository's LICENSE</a>.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><use href="#mark"/></svg>
+  <p>Agent Dimensions © 2026 Piped Creations. An independent mod for Claude Code. Maps, characters, cards and bosses on this page are drawn by the mod's own code from mock sessions.</p>
+  <p class="fine">Display type: Anton, under the <a href="assets/fonts/Anton-OFL.txt">SIL Open Font License</a>. This page sets no cookies and loads nothing from other sites.</p>
+</footer>
+
+<script src="assets/engine.js" defer></script>
+<script src="assets/site.js" defer></script>
+</body>
+</html>
