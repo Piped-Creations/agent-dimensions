@@ -778,12 +778,6 @@ export const register: Register = on => {
       $.ui.invalidate('ui.render')
       return { text: `Layout ${name}, for ${paneWide ? 'wide' : 'tall'} panes.` }
     }
-    if (word === 'animate') {
-      // Interactive SVGs animate on the desktop, but may not size to the pane: a switch to try it.
-      await $.store.set('animate', name !== 'off')
-      $.ui.invalidate('ui.render')
-      return { text: `Animation ${name !== 'off' ? 'on' : 'off'}.` }
-    }
     if (word === 'menu') {
       await $.store.set('menu', name !== 'off' && 'settings')
       $.ui.invalidate('ui.render')
@@ -874,14 +868,7 @@ export const register: Register = on => {
       if (drawn.svg.length > SVG_MAX) drawn = draw(mapW, true, undefined)
       const { svg, width, height } = drawn
       const alt = `${rts.title}: ${crew.length} agents, ${busy} busy`
-      // Interactive: drawn in a frame, so SMIL and CSS run; boxed to the picture's size in cells.
-      const picture = cardsOnly ? null : cfg.animate ? (
-        <Box width={Math.ceil(width / 7.8)} height={Math.round(height / ROW_PX)}>
-          <Svg source={svg} width={width} height={height} alt={alt} isInteractive />
-        </Box>
-      ) : (
-        <Svg source={svg} width={width} height={height} alt={alt} />
-      )
+      const picture = cardsOnly ? null : <Svg source={svg} width={width} height={height} alt={alt} />
       // Nothing in a pane scrolls by itself, so cards that do not fit beside the map are paged, a pane's height at a time.
       // Its bar says which are showing, turns the page, and has an index of every session to jump to.
       const shown = [...lay.columns.flat(), ...lay.beneath]

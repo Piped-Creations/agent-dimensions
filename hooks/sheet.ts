@@ -180,7 +180,7 @@ export function sheetSvg(a: SheetArgs) {
       const left = Math.round(b.left)
       const cold = b.key === 'fo' && left === 0
       const fw = left <= 0 ? 0 : Math.max(6, Math.round((tw * Math.min(100, b.left)) / 100))
-      out.push(`<text x="14" y="${y + 10}" font-size="12" fill="${b.color}">${b.icon}</text>`
+      out.push(`<text x="21" y="${y + 10}" text-anchor="middle" font-size="12" fill="${b.color}">${b.icon}</text>`
         + `<text x="32" y="${y + 10}" font-size="11" fill="#aab3c2">${BAR_NAME[b.key]}<tspan fill="${FAINT}">${b.tag ? ` ${b.tag}` : ''}</tspan></text>`
         + `<rect x="${tx}" y="${y + 2}" width="${tw}" height="8" rx="4" fill="#ffffff14"/>`
         + `<rect x="${tx}" y="${y + 2}" width="${fw}" height="8" rx="4" fill="${b.color}"/>`

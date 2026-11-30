@@ -39,16 +39,14 @@ export type Settings = {
    */
   layout: LayoutMode
   layoutWide: LayoutMode
-  /** Draw the map in a frame so it animates (it may not size to the pane). */
-  animate: boolean
   /** The menu's open tab, if any. */
   menu: Tab | undefined
 }
 
 /** Every setting, read together. Not cached: the store is shared, and another session may have changed one. */
 export async function readSettings($: EngineInterface): Promise<Settings> {
-  const [sound, cards, chat, key, layout, layoutWide, animate, menu] = await Promise.all(
-    ['sound', 'cards', 'chat', 'key', 'layout', 'layoutWide', 'animate', 'menu'].map(k => $.store.get(k).catch(() => undefined)),
+  const [sound, cards, chat, key, layout, layoutWide, menu] = await Promise.all(
+    ['sound', 'cards', 'chat', 'key', 'layout', 'layoutWide', 'menu'].map(k => $.store.get(k).catch(() => undefined)),
   )
   return {
     sound: soundMode(sound),
@@ -57,7 +55,6 @@ export async function readSettings($: EngineInterface): Promise<Settings> {
     key: key !== false,
     layout: LAYOUTS.includes(layout as LayoutMode) ? (layout as LayoutMode) : 'auto',
     layoutWide: LAYOUTS.includes(layoutWide as LayoutMode) ? (layoutWide as LayoutMode) : 'auto',
-    animate: animate === true,
     // `true` is from before the menu had tabs: its settings were unfolded.
     menu: menu === true ? 'settings' : TABS.includes(menu as Tab) ? (menu as Tab) : undefined,
   }
