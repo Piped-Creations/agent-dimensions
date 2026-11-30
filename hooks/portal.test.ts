@@ -13,6 +13,7 @@ test('every dimension has a portal, with a title screen on opening', () => {
     expect(intro.length).toBeLessThan(40_000)
     const step = portalSvg(t, 1200, 670, true)
     expect(step.includes('AGENT DIMENSIONS')).toBe(false)
+    expect(portalSvg(t, 1200, 670, true, 1350)).toBe(step.replaceAll('begin="0ms"', 'begin="-1350ms"'))
     for (const art of [intro, step]) expect(/mask|NaN|undefined/.test(art)).toBe(false) // masks redrawn each frame froze the app
   }
 })
@@ -34,7 +35,7 @@ for (const intro of [undefined, false]) {
         props: { title: 'x', isFocused: false, bodyColumns: 120, placement: 'dock', scroll: { offset: 0, bodyRows: 50 }, view: {} } } as never)
       const all = await ui.findAll({ type: 'Svg' })
       map = String(all.find(s => / agents, \d+ busy$/.test(String(s.props.alt)))!.props.source)
-      const found = all.filter(s => String(s.props.alt).startsWith('A portal opens on')).map(s => String(s.props.source))
+      const found = all.filter(s => String(s.props.alt).startsWith('A portal opens on')).map(s => String(s.props.source).replace(/ begin="-?\d+ms"/g, ''))
       await ui.unmount()
       return found
     }
@@ -75,4 +76,38 @@ test('a new agent steps out of a portal once; those there at first, and with por
   expect(gates(draw(['main', 'a'], 10_000))).toBe(0)
   expect(draw(['main', 'a', 'b'], 11_000)).toContain('class="arrive"')
   expect(gates(draw(['main', 'a'], 14_000, false))).toBe(0)
+})
+
+test('a draw begun before the dimension changed, and done after, does not step back to it', async ($, on) => {
+  let theme = 'neon'
+  let slow: Promise<void> | undefined
+  let played = -1
+  let asked = () => {}
+  on('store.get', () => ({ value: undefined }) as never)
+  on('session.id', async () => { if (slow) { asked(); await slow } return { value: 'x' } as never })
+  on('store.set', () => ({ value: undefined }) as never)
+  on('state.get', (_, e) => ({ value: (e as { key?: string }).key === 'theme' ? { value: theme, version: 1 } : { value: { shape: 'houses-3', value: [] }, version: 1 } }) as never)
+  on('clock.after', () => ({ value: undefined }) as never)
+  const draw = async (surface = 'desktop') => {
+    const ui = await $.ui.mount({ plugin: 'agent-dimensions', component: 'Pane', requestId: 'agent-dimensions', surface,
+      props: { title: 'x', isFocused: false, bodyColumns: 120, placement: 'dock', scroll: { offset: 0, bodyRows: 50 }, view: {} } } as never)
+    const art = (await ui.findAll({ type: 'Svg' })).find(s => String(s.props.alt).startsWith('A portal opens on'))
+    played = -Number(/begin="(-?\d+)ms"/.exec(String(art?.props.source))?.[1])
+    await ui.unmount()
+    return art?.props.alt as string | undefined
+  }
+  expect(await draw()).toBe('A portal opens on Neon City')
+  let free = () => {}
+  slow = new Promise<void>(done => { free = done })
+  const waiting = new Promise<void>(done => { asked = done })
+  const old = draw('vscode') // of Neon City, waiting on its cards
+  await waiting
+  slow = undefined
+  theme = 'cats'
+  expect(await draw()).toBe('A portal opens on Cats')
+  const before = played
+  free()
+  await old
+  expect(played).toBeGreaterThan(before - 1) // it goes on, not over again
+  expect(await draw()).toBe('A portal opens on Cats')
 })

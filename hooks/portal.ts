@@ -52,9 +52,9 @@ function lightning(seed: number): { ring: string; bolts: string } {
 
 /**
  * The portal into the dimension `to`, as wide and tall as given: `step`, from another dimension; else a title screen.
- * `id`, its own each time: a picture shown before might rest where it ended.
+ * `at`, how long it has played (ms): drawn again meanwhile, it goes on from there, however the app shows the picture.
  */
-export function portalSvg(to: { key: string; title: string }, width: number, height: number, step = false, id = 0): string {
+export function portalSvg(to: { key: string; title: string }, width: number, height: number, step = false, at = 0): string {
   const [a, b, c, dark] = COLORS[to.key] ?? COLORS.neon!
   const ms = step ? PORTAL_MS : INTRO_MS
   const cx = r1(width / 2)
@@ -95,8 +95,9 @@ export function portalSvg(to: { key: string; title: string }, width: number, hei
       ? say(to.title.toUpperCase(), size * 0.36, size * 1.1, 'url(#pt-t)', ' letter-spacing="2"')
       : say('AGENT DIMENSIONS', -small * 1.55, size, 'url(#pt-t)', ' letter-spacing="2"') + say(`STEPPING THROUGH TO ${to.title.toUpperCase()}`, small * 1.55 + size * 0.5, size * 0.42, '#ffffff', ' letter-spacing="4"'))
     + '</g></g>'
-  return `<svg id="pt${id}" xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><style>.b path{vector-effect:non-scaling-stroke}@media (prefers-reduced-motion:reduce){#pt{display:none}}</style>`
+  const art = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><style>.b path{vector-effect:non-scaling-stroke}@media (prefers-reduced-motion:reduce){#pt{display:none}}</style>`
     + `<defs><linearGradient id="pt-t" x1="0" x2="0" y1="0" y2="1"><stop offset=".1" stop-color="#fff"/><stop offset=".55" stop-color="${b}"/><stop offset="1" stop-color="${a}"/></linearGradient>`
     + `<radialGradient id="pt-bg" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${full}"><stop offset="0" stop-color="${dark}"/><stop offset="1" stop-color="#07040f"/></radialGradient></defs>`
     + `<g id="pt" transform="translate(${cx} ${cy})">${cover}${streaks}${rim}${name}</g></svg>`
+  return art.replaceAll(' dur="', ` begin="${-Math.round(at)}ms" dur="`)
 }

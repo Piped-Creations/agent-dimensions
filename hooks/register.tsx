@@ -225,10 +225,12 @@ const themesHere = () => (inTerminal ? TERM_LIST : MAP_LIST)
 
 /** Switches the theme of the surface the pane is on, here and for every session opened from now on. */
 // The map as last shown, and the portal playing over it: between dimensions the one left (`from`) is shown until it is
-// hidden (`hiddenAt`). It is kept a while after it has played, as a busy app starts it late.
-const LATE_MS = 4000
+// hidden (`hiddenAt`). It goes by the clock, as the map's change does: each redraw has it on from where it should be.
 let lastMap: { key: string; svg: string } | undefined
-let portal: { svg: string; width: number; height: number; from?: string; hiddenAt: number; until: number } | undefined
+let portal: { from?: string; start: number; until: number } | undefined
+// Draws wait on settings and cards, so an older one can finish last: it must not step back to the dimension it was begun in.
+let begun = 0
+let newest = 0
 
 async function setTheme($: EngineInterface, name: string) {
   // (A state reference is named where it is used: the engine reads it off the source.)
@@ -916,6 +918,7 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    const order = ++begun
     const { Box, Text, Link, Button, Select, Markdown } = $.ui.resolve(e)
     const list = refused.houses ?? (await read($, houses))
     inTerminal = e.surface === 'terminal'
@@ -983,24 +986,25 @@ export const register: Register = on => {
       if (drawn.svg.length > SVG_MAX) drawn = draw(mapW, true, undefined)
       const { svg, width, height } = drawn
       const alt = `${rts.title}: ${crew.length} agents, ${busy} busy`
-      if (portal && now >= portal.until) portal = undefined
-      if (!cardsOnly) {
-        if (cfg.intro && lastMap?.key !== rts.key) {
-          const ms = (lastMap ? PORTAL_MS : INTRO_MS) + LATE_MS
-          portal = { svg: portalSvg(rts, width, height, lastMap !== undefined, now), width, height, from: lastMap?.svg, hiddenAt: now + HIDDEN_MS, until: now + ms }
-          if (lastMap) $.clock.after(HIDDEN_MS, () => $.ui.invalidate('ui.render'))
-          $.clock.after(ms + 100, () => $.ui.invalidate('ui.render'))
-        }
+      const stale = order < newest
+      const time = Date.now() // the draw itself began a while ago
+      newest = Math.max(newest, order)
+      if (portal && time >= portal.until) portal = undefined
+      if (!cardsOnly && !stale && cfg.intro && lastMap?.key !== rts.key) {
+        const ms = lastMap ? PORTAL_MS : INTRO_MS
+        portal = { from: lastMap?.svg, start: time, until: time + ms + 500 }
+        if (lastMap) $.clock.after(HIDDEN_MS, () => $.ui.invalidate('ui.render'))
+        $.clock.after(ms + 600, () => $.ui.invalidate('ui.render'))
       }
-      const shownMap = portal?.from !== undefined && now < portal.hiddenAt ? portal.from : svg
-      if (!cardsOnly) lastMap = { key: rts.key, svg: shownMap }
-      // Laid over the map, so a map redrawn meanwhile does not start it again.
+      const shownMap = stale && lastMap ? lastMap.svg : portal?.from !== undefined && time - portal.start < HIDDEN_MS ? portal.from : svg
+      if (!cardsOnly && !stale) lastMap = { key: rts.key, svg: shownMap }
+      const over = portal && portalSvg(stale ? RTS_THEMES.find(t => t.key === lastMap?.key) ?? rts : rts, width, height, portal.from !== undefined, time - portal.start)
       const picture = cardsOnly ? null : (
         <Box key="world" width={Math.ceil(width / COL_PX)} flexShrink={0}>
           <Svg source={shownMap} width={width} height={height} alt={alt} />
-          {portal && (
+          {over && (
             <Box key="portal" position="absolute" top={0} left={0} width={Math.ceil(width / COL_PX)} flexShrink={0}>
-              <Svg source={portal.svg} width={width} height={height} alt={`A portal opens on ${rts.title}`} />
+              <Svg source={over} width={width} height={height} alt={`A portal opens on ${rts.title}`} />
             </Box>
           )}
         </Box>
