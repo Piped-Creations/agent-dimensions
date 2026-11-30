@@ -9,7 +9,8 @@ import bytes from './bytes'
 import medieval from './medieval'
 import reef from './reef'
 import pirates from './pirates'
+import neon from './neon'
 
 import dashboard from './dashboard'
 
-export const VMAPS: Record<string, string> = { dashboard, tribe, office, cats, aliens, space, trippy, bytes, medieval, reef, pirates }
+export const VMAPS: Record<string, string> = { dashboard, tribe, office, cats, aliens, space, trippy, bytes, medieval, reef, pirates, neon }

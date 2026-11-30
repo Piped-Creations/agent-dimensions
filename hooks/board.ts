@@ -1,10 +1,14 @@
 import type { House } from '../types'
-import type { Line, Seg } from './emoji'
 import { ACTIVITY_OF, WHAT } from './rts-themes'
 import type { Activity, RtsTheme } from './rts-themes'
 import { hash, RING } from './rts'
 import { SAY_MS } from './say'
+import { hpColor, levelOf, LOW_HP, sessionHp } from './stats'
 import { spriteFor } from './sprites'
+
+/** A run of text in one style, and a line of them. */
+export type Seg = { t: string; c?: string; b?: boolean; d?: boolean }
+export type Line = Seg[]
 
 // The terminal's picture of an RTS theme: one rounded panel per area, in the theme's names and icons,
 // each listing the agents there with the session's team color. Agents waiting on the person stand out.
@@ -23,6 +27,7 @@ const ICONS: Record<string, string[]> = {
   medieval: ['📜', '🔨', '🔥', '🐎', '🏰', '🌳'],
   reef: ['📜', '🐠', '🔧', '🦀', '🐙', '🐚'],
   pirates: ['📖', '🔨', '💣', '🔭', '🧭', '💤'],
+  neon: ['💿', '🔧', '🏁', '⚓', '🍸', '🌴'],
 }
 const SPIN = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
 const AMBER = '#ffb020'
@@ -101,12 +106,19 @@ export function drawBoard(theme: RtsTheme, cols: number, rows: number, houses: r
     for (let i = 0; i < panels[0]!.length; i++) lines.push(panels.flatMap((p, j) => (j ? [{ t: ' ' }, ...p[i]!] : p[i]!)))
   }
 
-  // The sessions, in their team colors.
+  // The sessions, in their team colors, each with its health, level and estimated cost.
   if (houses.length) {
     lines.push([])
-    const key: Seg[] = [{ t: ' ' }]
-    for (const h of houses) key.push({ t: '● ', c: teamOf(h) }, { t: `${cut(h.name, 18)}   `, d: true })
-    lines.push(key)
+    for (const h of houses) {
+      const hp = sessionHp(h.stats)
+      const row: Seg[] = [{ t: ' ● ', c: teamOf(h) }, { t: pad(cut(h.name, 18), 19) }]
+      if (hp !== undefined) row.push({ t: '♥ ', c: hpColor(hp) }, { t: `${String(hp).padStart(3)}%  `, c: hpColor(hp), b: hp < LOW_HP })
+      if (h.stats?.xp) row.push({ t: `Lv ${levelOf(h.stats.xp)}`.padEnd(7), c: '#c9a85a' })
+      if (h.stats?.usd !== undefined) row.push({ t: `$${h.stats.usd.toFixed(2)}`, d: true })
+      if (h.boss) row.push({ t: `  👹 ${h.boss.cmd} ×${h.boss.fails}`, c: '#ff4d4d' })
+      if (hp !== undefined && hp < LOW_HP) row.push({ t: '  low health: /compact, or it compacts itself at 0', c: '#ff4d4d' })
+      lines.push(row)
+    }
   }
   return lines.slice(0, Math.max(1, rows))
 }

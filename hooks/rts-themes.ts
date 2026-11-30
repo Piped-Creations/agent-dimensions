@@ -170,4 +170,16 @@ export const RTS_THEMES: RtsTheme[] = [
       idle: z(1150, 640, "Hammocks", 100, 48),
     },
   },
+  {
+    key: 'neon',
+    title: 'Neon City',
+    zones: {
+      read: z(150, 345, "Record shop", 96, 26),
+      edit: z(150, 664, "Body shop", 100, 26),
+      run: z(700, 470, "Speed strip", 110, 26),
+      web: z(1130, 328, "Marina pier", 105, 24),
+      plan: z(560, 350, "Club Aurora", 100, 26),
+      idle: z(1140, 650, "Sandbar motel", 104, 26),
+    },
+  },
 ]

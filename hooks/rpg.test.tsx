@@ -1,0 +1,449 @@
+import { expect, test } from 'claude-code/testing'
+import type { TestBody } from 'claude-code/testing'
+
+import type { House, Stats } from '../types'
+import { rtsOverlay } from './rts'
+import { paneLayout } from './layout'
+import { RTS_THEMES } from './rts-themes'
+import { spriteFor } from './sprites'
+import { bars, cacheHit, cacheTtl, explain, fight, focusOf, hpOf, levelOf, testRun, xpOf } from './stats'
+
+const PANE = { plugin: 'agent-village', component: 'Pane', requestId: 'agent-village', surface: 'desktop',
+  props: { title: 'Agent Village', isFocused: false, bodyColumns: 120, placement: 'dock', scroll: { offset: 0, bodyRows: 50 }, view: {} } } as const
+
+const house = (id: string, stats: Stats, more: Partial<House> = {}): House => ({
+  id, name: id, cwd: `/${id}`, updated: Date.now(), ended: false, stats,
+  villagers: [{ id: 'main', label: 'Claude', type: 'main', mode: 'idle', place: 'home', since: 0 }],
+  ...more,
+})
+
+type On = Parameters<TestBody>[1]
+/** The pane's state (its sessions and theme) and a store kept in the test. */
+function seed(on: On, crew: House[], store: Record<string, unknown> = { cards: 'full' }) {
+  let theme = 'medieval'
+  let termTheme: string | undefined
+  on('session.id', () => ({ value: 'own' }) as never)
+  on('state.get', (_, e) => {
+    const key = (e as { key?: string }).key
+    return { value: key === 'theme' ? { value: theme, version: 1 } : key === 'termTheme' ? { value: termTheme, version: 1 } : { value: { shape: 'houses-3', value: crew }, version: 1 } } as never
+  })
+  on('state.set', (_, e) => {
+    const { key, value } = e as { key?: string; value?: string }
+    if (key === 'theme') theme = value!
+    if (key === 'termTheme') termTheme = value
+    return { value: { version: 2 } } as never
+  })
+  on('store.get', (_, e) => ({ value: store[(e as { key: string }).key] }) as never)
+  on('store.set', (_, e) => { store[(e as { key: string }).key] = (e as { value?: unknown }).value; return { value: undefined } as never })
+  on('ui.toast', () => ({ value: undefined }) as never)
+  return { store, theme: () => theme, termTheme: () => termTheme }
+}
+
+const LINK = 'https://agent-village.invalid/'
+type Found = { props: Record<string, unknown>; text: string }
+type Ui = { find: (q: never) => Promise<Found | undefined>; findAll: (q: never) => Promise<Found[]> }
+/** A session's card (the drawing that names it), and the line of actions under it. */
+const card = async (ui: Ui, name: string) =>
+  String((await ui.findAll({ type: 'Svg' } as never)).map(s => s.props.source).find(s => String(s).includes(`>${name}</text>`)) ?? '')
+const acts = async (ui: Ui, id: string) => (await ui.find({ type: 'Markdown', key: `acts:${id}` } as never))?.text ?? ''
+
+test('the health potion shows at 75% health on your own card, asks, then compacts', async ($, on) => {
+  let compacted = 0
+  on('session.compact', () => { compacted++; return { messages: [{ role: 'user', text: 'A summary.', toolUses: [], toolResults: [] }] } as never })
+  // 60% health on both: mine has the potion, the other session's does not (only a session can compact itself).
+  seed(on, [house('own', { ctxTokens: 80000, ctxWindow: 200000 }), house('other', { ctxTokens: 80000, ctxWindow: 200000 }), house('fresh', { ctxTokens: 20000, ctxWindow: 200000 })])
+  // The potion asks in the engine's own question dialog.
+  const asked: string[] = []
+  let answer = 'Not now'
+  on('tool.call', (_, e) => {
+    if ((e as { tool?: string }).tool !== 'AskUserQuestion') return undefined as never
+    const q = (e as unknown as { questions: { question: string }[] }).questions[0]!.question
+    asked.push(q)
+    return { result: { answers: { [q]: answer } }, text: answer } as never
+  })
+  const ui = await $.ui.mount(PANE)
+  expect(await acts(ui, 'own')).toMatch(/Chat.*Potion/)
+  expect(await acts(ui, 'other')).toMatch(/Chat]/)
+  expect(await acts(ui, 'other')).not.toMatch(/potion/)
+  expect(await acts(ui, 'fresh')).not.toMatch(/potion/)
+
+  // A press only asks; "Not now" leaves the chat alone.
+  await ui.press({ key: 'acts:own', link: { href: `${LINK}potion` } })
+  expect(asked).toHaveLength(1)
+  expect(asked[0]).toMatch(/Drink the potion\?/)
+  expect(compacted).toBe(0)
+
+  answer = 'Drink'
+  await ui.press({ key: 'acts:own', link: { href: `${LINK}potion` } })
+  for (let i = 0; i < 50; i++) await Promise.resolve()
+  expect(compacted).toBe(1)
+  await ui.unmount()
+})
+
+test('the potion waits for the turn to end', async ($, on) => {
+  let compacted = 0
+  on('session.compact', () => { compacted++; return { messages: [{ role: 'user', text: 'A summary.', toolUses: [], toolResults: [] }] } as never })
+  seed(on, [house('own', { ctxTokens: 180000, ctxWindow: 200000 }, { villagers: [{ id: 'main', label: 'Claude', type: 'main', mode: 'work', place: 'forge', since: 0 }] })])
+  const asked: string[] = []
+  const answer = 'Drink'
+  on('tool.call', (_, e) => {
+    if ((e as { tool?: string }).tool !== 'AskUserQuestion') return undefined as never
+    const q = (e as unknown as { questions: { question: string }[] }).questions[0]!.question
+    asked.push(q)
+    return { result: { answers: { [q]: answer } }, text: answer } as never
+  })
+  const ui = await $.ui.mount(PANE)
+  expect(await card(ui, 'own')).toContain('Low health')
+  await ui.press({ key: 'acts:own', link: { href: `${LINK}potion` } })
+  expect(asked).toHaveLength(0)
+  expect(compacted).toBe(0)
+  await ui.unmount()
+})
+
+test('the menu is a line of tabs, one open at a time: settings are pickers that set what /village sets', async ($, on) => {
+  const { store, theme } = seed(on, [house('own', { usd: 1 }, { badges: ['slayer'], artifacts: [{ title: 'Sheets', url: 'https://claude.ai/artifact/1', at: 1, by: 'main' }] }), house('other', {})])
+  const ui = await $.ui.mount(PANE)
+  const menu = (id: string) => ui.press({ key: 'menu', link: { href: `${LINK}${id}` } })
+  const line = async () => (await ui.find({ type: 'Markdown', key: 'menu' }))?.text ?? ''
+  expect(await line()).toMatch(/^\[⚙ Settings\]\S+ · \[🖼️ Published 1\]\S+ · \[❓ Guide\]\S+$/)
+  expect(await line()).not.toMatch(/Badges/)
+  expect(await line()).not.toMatch(/\*\*/)
+  // Published is a tab, not a shelf that is always there.
+  const listed = async () => (await ui.findAll({ type: 'Link' })).filter(l => l.props.label === 'Sheets')
+  expect(await listed()).toHaveLength(0)
+  expect(await ui.findAll({ type: 'Button' })).toHaveLength(0)
+  expect(await ui.find({ type: 'Select', key: 'set:sound' })).toBeUndefined()
+  await menu('settings')
+  expect(store.menu).toBe('settings')
+  expect(await line()).toMatch(/\*\*\[⚙ Settings ▴\]/)
+  expect((await ui.find({ type: 'Select', key: 'set:sound' }))?.props.value).toBe('all')
+
+  await ui.select({ key: 'set:sound', value: 'off' })
+  expect(store.sound).toBe('off')
+  expect((await ui.find({ type: 'Select', key: 'set:sound' }))?.props.value).toBe('off')
+  expect(await card(ui, 'own')).toContain('💰')
+  await ui.select({ key: 'set:cards', value: 'basic' })
+  expect(store.cards).toBe('basic')
+  expect(await card(ui, 'own')).not.toContain('💰')
+  await ui.select({ key: 'set:cards', value: 'full' })
+  expect(await card(ui, 'own')).toContain('💰')
+  await ui.select({ key: 'set:chat', value: 'chatty' })
+  expect(store.chat).toBe('chatty')
+  await ui.select({ key: 'set:key', value: 'off' })
+  expect(store.key).toBe(false)
+  await ui.select({ key: 'set:fit', value: 'off' })
+  expect(store.fit).toBe(false)
+
+  // The desktop offers the maps only.
+  const offered = ((await ui.find({ type: 'Select', key: 'set:theme' }))?.props.options as { value: string }[]).map(o => o.value)
+  expect(offered).toContain('neon')
+  expect(offered).not.toContain('town')
+  expect(offered).not.toContain('village')
+  await ui.select({ key: 'set:theme', value: 'pirates' })
+  expect(theme()).toBe('pirates')
+  expect(store.theme).toBe('pirates')
+
+  // Another tab takes the open one's place.
+  // Published: real links, which the surface opens itself.
+  await menu('published')
+  expect(await ui.find({ type: 'Select', key: 'set:sound' })).toBeUndefined()
+  expect(await line()).toMatch(/\[⚙ Settings\].*\*\*\[🖼️ Published 1 ▴\]/)
+  expect((await listed())[0]?.props).toMatchObject({ href: 'https://claude.ai/artifact/1', label: 'Sheets' })
+  await menu('guide')
+  expect(await listed()).toHaveLength(0)
+  expect(await ui.find({ type: 'Text', text: /each icon is one report/ })).toBeDefined()
+  // The open tab closes itself.
+  await menu('guide')
+  expect(store.menu).toBe(false)
+  expect(await line()).not.toMatch(/\*\*/)
+  expect(await ui.find({ type: 'Text', text: /each icon is one report/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('the published tab says so when nothing is published', async ($, on) => {
+  seed(on, [house('own', { usd: 1 })], { menu: 'published' })
+  const ui = await $.ui.mount(PANE)
+  expect((await ui.find({ type: 'Markdown', key: 'menu' }))?.text).toMatch(/\*\*\[🖼️ Published 0 ▴\]/)
+  expect(await ui.find({ type: 'Text', text: /Nothing published yet/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('in a terminal the menu is buttons, and the pixel towns are themes there alone', async ($, on) => {
+  const { store, theme, termTheme } = seed(on, [house('own', { usd: 1 })])
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Markdown', key: 'menu' })).toBeUndefined()
+  // With nothing picked, the default theme as its board of panels.
+  expect(await ui.find({ type: 'Text', text: /Painted cave/ })).toBeDefined()
+  await ui.press({ key: 'menu:settings' })
+  expect(store.menu).toBe('settings')
+  expect(await ui.find({ type: 'Select', key: 'set:sound' })).toBeDefined()
+  // Every map theme and the two pixel towns; picking one leaves the desktop's map as it was.
+  const offered = ((await ui.find({ type: 'Select', key: 'set:theme' }))?.props.options as { value: string }[]).map(o => o.value)
+  expect(offered).toEqual([...RTS_THEMES.map(t => t.key), 'town', 'beach'])
+  await ui.select({ key: 'set:theme', value: 'beach' })
+  expect(termTheme()).toBe('beach')
+  expect(store.termTheme).toBe('beach')
+  expect(theme()).toBe('medieval')
+  expect(store.theme).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /Crab Beach/ })).toBeDefined()
+  expect(await ui.find({ type: 'Raster' })).toBeDefined()
+  // `/village theme` offers and sets the same ones, for the terminal alone.
+  const run = async (args: string) => ((await $.command.run({ command: 'village', args } as never)) as { text?: string }).text
+  expect(await run('theme village')).toMatch(/^Themes: .*pirates, neon, town, beach$/)
+  expect(await run('theme dashboard')).toBe('Switched to Dashboard.')
+  expect(termTheme()).toBe('dashboard')
+  expect(theme()).toBe('medieval')
+  await ui.unmount()
+})
+
+test('the desktop does not take the terminal\'s pixel towns', async ($, on) => {
+  const { theme } = seed(on, [house('own', { usd: 1 })])
+  const ui = await $.ui.mount(PANE)
+  const run = async (args: string) => ((await $.command.run({ command: 'village', args } as never)) as { text?: string }).text
+  expect(await run('theme town')).toMatch(/^Themes: dashboard, .*neon$/)
+  expect(theme()).toBe('medieval')
+  await ui.unmount()
+})
+
+test('with no 5-hour limit, stamina is the 7-day limit, shown once', async ($, on) => {
+  expect(bars({ fiveHour: 30, week: 12 }).map(b => [b.key, b.left, b.tag])).toEqual([['hp', 100, undefined], ['fo', 0, undefined], ['sta', 70, '5h'], ['mp', 88, '7d']])
+  expect(bars({ week: 12 }).map(b => [b.key, b.left, b.tag])).toEqual([['hp', 100, undefined], ['fo', 0, undefined], ['sta', 88, '7d']])
+  // Before any reading, the three bars still show: health full, focus and stamina empty.
+  expect(bars({}).map(b => [b.key, b.left])).toEqual([['hp', 100], ['fo', 0], ['sta', 0]])
+  expect(explain('sta', { week: 12, weekResets: new Date(3 * 3600_000).toISOString() }, 0)).toMatch(/7-day usage limit \(your account reports no 5-hour limit\).*refills in 3h/)
+
+  seed(on, [house('s1', { ctxUsed: 10, week: 12 })])
+  const ui = await $.ui.mount(PANE)
+  const sheet = await card(ui, 's1')
+  expect(sheet).toMatch(/Stamina<tspan[^>]*> 7d<\/tspan>.*?>88%</)
+  expect(sheet).toContain('7-day')
+  expect(sheet).not.toContain('Mana')
+  await ui.unmount()
+})
+
+test('health runs out where the chat compacts by itself', () => {
+  expect(hpOf(100_000, 200_000)).toBe(50)
+  expect(hpOf(80_000, 200_000, 160_000)).toBe(50)
+  // A big window is at full health up to 200k tokens.
+  expect(hpOf(200_000, 1_000_000)).toBe(100)
+  expect(hpOf(600_000, 1_000_000)).toBe(50)
+})
+
+test('only a test run at the start of a command is a fight', () => {
+  expect(testRun('npm test')).toBe('npm test')
+  expect(testRun('cd app && CI=1 npx vitest run | tail -5')).toBe('npx vitest run')
+  expect(testRun('claude plugin test .')).toBe('claude plugin test .')
+  expect(testRun('grep -rn "vitest" src')).toBeUndefined()
+  expect(testRun('cat jest.config.js')).toBeUndefined()
+  expect(testRun('npm run testimonials')).toBeUndefined()
+
+  // A failing grep is no boss; a failing run is, and grows; a passing run slays it.
+  expect(fight(undefined, 'grep -rn "pytest" .', true, '', 1).boss).toBeUndefined()
+  const one = fight(undefined, 'npm test', true, '', 1).boss
+  const two = fight(one, 'npm test -- cards', false, 'Tests: 2 failed, 3 passed', 5).boss
+  expect(two).toEqual({ cmd: 'npm test', fails: 2, since: 1 })
+  expect(fight(two, 'ls', false, '', 6).boss).toEqual(two)
+  expect(fight(two, 'npm test', false, '5 pass\n0 fail', 9)).toEqual({ boss: undefined, slain: two })
+})
+
+test('a failing test run summons a boss; passing tests slay it for loot and a badge', async ($, on) => {
+  const store: Record<string, unknown> = {}
+  let report: House | undefined
+  let failing = true
+  on('session.start', () => ({ cwd: '/demo' }) as never)
+  on('command.register', () => ({ value: undefined }) as never)
+  on('session.id', () => ({ value: 'own' }) as never)
+  on('env.get', () => ({ value: '/home/t' }) as never)
+  on('fs.write', (_, e) => { report = JSON.parse((e as { text: string }).text) as House; return { value: undefined } as never })
+  on('store.get', (_, e) => ({ value: store[(e as { key: string }).key] }) as never)
+  on('store.set', (_, e) => { store[(e as { key: string }).key] = (e as { value?: unknown }).value; return { value: undefined } as never })
+  on('ui.toast', () => ({ value: undefined }) as never)
+  on('ui.open', () => ({ value: undefined }) as never)
+  on('tool.call', () => (failing ? { result: {}, text: '(fail) cards\n 1 fail', isError: true } : { result: {}, text: '9 pass\n 0 fail', isError: false }) as never)
+  const settle = async () => { for (let i = 0; i < 80; i++) await Promise.resolve() }
+
+  await $.session.start({ cwd: '/demo', source: 'startup' } as never)
+  await $.tool.call({ tool: 'Bash', command: 'claude plugin test .' } as never)
+  await $.tool.call({ tool: 'Bash', command: 'claude plugin test .' } as never)
+  await settle()
+  expect(report?.boss).toMatchObject({ cmd: 'claude plugin test .', fails: 2 })
+  expect(report?.loot).toEqual([])
+
+  failing = false
+  await $.tool.call({ tool: 'Bash', command: 'claude plugin test .' } as never)
+  await settle()
+  expect(report?.boss).toBeUndefined()
+  expect(report?.loot?.[0]).toMatchObject({ icon: '👹', name: 'Boss defeated' })
+  expect(report?.loot?.[0]?.text).toMatch(/after 2 failing runs/)
+  expect(store.badges).toEqual(['slayer'])
+})
+
+test("the Task tools' to-do list is the quest log", async ($, on) => {
+  let report: House | undefined
+  on('session.start', () => ({ cwd: '/demo' }) as never)
+  on('command.register', () => ({ value: undefined }) as never)
+  on('session.id', () => ({ value: 'own' }) as never)
+  on('env.get', () => ({ value: '/home/t' }) as never)
+  on('fs.write', (_, e) => { report = JSON.parse((e as { text: string }).text) as House; return { value: undefined } as never })
+  on('ui.open', () => ({ value: undefined }) as never)
+  let made = 0
+  on('tool.call', (_, e) => ({ result: String(e.tool) === 'TaskCreate' ? { task: { id: String(++made), subject: (e as { subject?: string }).subject } } : { success: true }, text: 'ok', isError: false }) as never)
+  const settle = async () => { for (let i = 0; i < 80; i++) await Promise.resolve() }
+
+  await $.session.start({ cwd: '/demo', source: 'startup' } as never)
+  await $.tool.call({ tool: 'TaskCreate', subject: 'Add loot', description: '' } as never)
+  await $.tool.call({ tool: 'TaskCreate', subject: 'Add sounds', description: '' } as never)
+  await $.tool.call({ tool: 'TaskUpdate', taskId: '1', status: 'completed' } as never)
+  await $.tool.call({ tool: 'TaskUpdate', taskId: '2', status: 'in_progress', subject: 'Add theme sounds' } as never)
+  await settle()
+  expect(report?.quests).toEqual([{ id: '1', text: 'Add loot', status: 'completed' }, { id: '2', text: 'Add theme sounds', status: 'in_progress' }])
+
+  await $.tool.call({ tool: 'TaskUpdate', taskId: '2', status: 'deleted' } as never)
+  // With every quest done, the next task starts a new log.
+  await $.tool.call({ tool: 'TaskCreate', subject: 'Ship it', description: '' } as never)
+  await settle()
+  expect(report?.quests).toEqual([{ id: '3', text: 'Ship it', status: 'pending' }])
+})
+
+test('the boss stands by its session on the map and on its card', async ($, on) => {
+  const fighting = house('s1', { usd: 1 }, { boss: { cmd: 'npm test', fails: 3, since: Date.now() - 240_000 } })
+  const rts = RTS_THEMES.find(t => t.key === 'medieval')!
+  const { svg } = rtsOverlay(rts, spriteFor(rts.key), [fighting, house('s2', {})], 900)
+  expect(svg).toContain('<g id="boss">')
+  expect(svg.match(/href="#boss"/g)).toHaveLength(1)
+  expect(svg).toContain('npm test ×3')
+  expect(rtsOverlay(rts, spriteFor(rts.key), [house('s2', {})], 900).svg).not.toContain('boss')
+
+  seed(on, [fighting])
+  const ui = await $.ui.mount(PANE)
+  const sheet = await card(ui, 's1')
+  expect(sheet).toMatch(/👹 Boss<\/tspan> npm test</)
+  expect(sheet).toContain('>×3 · 4m<')
+  await ui.unmount()
+})
+
+test('the map and the cards share the pane at any size', async ($, on) => {
+  const at = (cols: number, rows: number, n: number, top = 0) => paneLayout({ cols, rows, cards: Array.from({ length: n }, () => 15), cardCols: 36, ratio: 1376 / 768, fit: true, top })
+  // Narrow: the map as wide as the pane, the cards in a grid under it.
+  expect(at(70, 48, 6)).toMatchObject({ mode: 'under', mapW: 546, perRow: 1 })
+  // Wide and short: cards in columns beside a map as tall as the pane, paged when they do not all fit.
+  const wide = at(240, 33, 6)
+  expect(wide).toMatchObject({ mode: 'side', paged: true, above: 0, below: 2 })
+  expect(wide.columns).toEqual([[0, 1], [2, 3]])
+  expect(Math.round(wide.mapW / (1376 / 768) / 20.5)).toBe(33)
+  expect(at(240, 33, 6, 5)).toMatchObject({ above: 4, below: 0, prev: 0, columns: [[4, 5]] })
+  // A map held short by the pane's width has a row of cards under it too, so all five show.
+  expect(at(160, 43, 5)).toMatchObject({ mode: 'side', paged: false, columns: [[0, 1]], beneath: [2, 3, 4] })
+  // Fit off: full width, and the pane scrolls.
+  expect(paneLayout({ cols: 160, rows: 43, cards: [15], cardCols: 36, ratio: 1376 / 768, fit: false, top: 0 })).toMatchObject({ mode: 'under', mapW: 1248 })
+
+  // In the pane: the pager's links turn the cards beside the map.
+  seed(on, [...'abcdefghijkl'].map(id => house(id, { ctxUsed: 10, usd: 1 })))
+  const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 240, scroll: { offset: 0, bodyRows: 34 } } })
+  const deck = async () => (await ui.find({ type: 'Markdown', key: 'deck' }))?.text ?? ''
+  expect(await card(ui, 'a')).not.toBe('')
+  expect(await card(ui, 'l')).toBe('')
+  expect(await deck()).toBe(`[▼ Next](${LINK}down)`)
+  expect(await ui.find({ type: 'Text', text: /Sessions 1–\d+ of 12/ })).toBeDefined()
+  await ui.press({ key: 'deck', link: { href: `${LINK}down` } })
+  expect(await card(ui, 'a')).toBe('')
+  expect(await deck()).toMatch(/▲ Prev/)
+  await ui.press({ key: 'deck', link: { href: `${LINK}up` } })
+  expect(await card(ui, 'a')).not.toBe('')
+  // The index lists every session, and a pick jumps to its card, lit for a moment.
+  const index = await ui.find({ type: 'Select', key: 'deck:goto' })
+  expect((index?.props.options as { value: string; label: string }[]).map(o => o.label)).toEqual([...'abcdefghijkl'].map(n => `💤 ${n}`))
+  expect(await card(ui, 'l')).toBe('')
+  await ui.select({ key: 'deck:goto', value: 'l' })
+  expect(await card(ui, 'l')).toContain('stroke="#ffffff"')
+  expect(await card(ui, 'k')).not.toContain('stroke="#ffffff"')
+  expect(await card(ui, 'a')).toBe('')
+  expect(await ui.find({ type: 'Text', text: /Sessions \d+–12 of 12/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('XP is what a reply read new and wrote, not the chat cached over again', () => {
+  // A turn in a warm chat: its new input (a cache write beside a large cache read) and its output count.
+  expect(xpOf({ input_tokens: 3, output_tokens: 900, cache_creation_input_tokens: 4200, cache_read_input_tokens: 150_000 })).toBe(5103)
+  // Back after a break: the whole chat is written to the cache again. Only what the reply wrote counts.
+  expect(xpOf({ input_tokens: 3, output_tokens: 900, cache_creation_input_tokens: 150_000, cache_read_input_tokens: 18_000 })).toBe(903)
+  // A short first message is new material all the same.
+  expect(xpOf({ output_tokens: 100, cache_creation_input_tokens: 9000 })).toBe(9100)
+  expect(levelOf(1_000_000)).toBe(11)
+})
+
+test('a medium card shows the top, health and agents, and opens to the full sheet one at a time', async ($, on) => {
+  const crew = ['own', 'other'].map(id => house(id, { ctxUsed: 10, week: 12, usd: 1, xp: 2_000_000 }, { quests: [{ text: 'Add loot', status: 'in_progress' }] }))
+  seed(on, crew, {})
+  const ui = await $.ui.mount(PANE)
+  // Medium is what a card is until the person picks another size.
+  const small = await card(ui, 'own')
+  for (const part of ['Health', '$1.00', 'Lv 15', 'Claude']) expect(small).toContain(part)
+  for (const part of ['Stamina', 'LOOT', 'BADGES', 'QUESTS']) expect(small).not.toContain(part)
+  expect(await acts(ui, 'own')).toMatch(/Chat.*More\s▾\]/)
+
+  await ui.press({ key: 'acts:own', link: { href: `${LINK}more` } })
+  const full = await card(ui, 'own')
+  for (const part of ['Stamina', 'LOOT', 'BADGES', 'QUESTS']) expect(full).toContain(part)
+  expect(await acts(ui, 'own')).toMatch(/Less\s▴\]/)
+  expect(await card(ui, 'other')).not.toContain('LOOT')
+  // Opening another closes this one.
+  await ui.press({ key: 'acts:other', link: { href: `${LINK}more` } })
+  expect(await card(ui, 'other')).toContain('LOOT')
+  expect(await card(ui, 'own')).not.toContain('LOOT')
+  await ui.press({ key: 'acts:other', link: { href: `${LINK}more` } })
+  expect(await card(ui, 'other')).not.toContain('LOOT')
+  await ui.unmount()
+})
+
+test('focus is the cache\'s warmth: it drains while a session sits idle, and holds while it works', async ($, on) => {
+  // The share of the last replies' input that came from the cache, each weighing as its tokens.
+  expect(cacheHit([{ input_tokens: 10, cache_creation_input_tokens: 990, cache_read_input_tokens: 9000 }])).toBe(90)
+  expect(cacheHit([{ cache_creation_input_tokens: 100_000 }, { cache_creation_input_tokens: 1000, cache_read_input_tokens: 99_000 }])).toBe(50)
+  expect(cacheHit([])).toBe(0)
+  // The cache lives five minutes after a reply, or an hour where the reply wrote to the hour-long one.
+  expect(cacheTtl({ cache_creation_input_tokens: 500 })).toBe(300_000)
+  expect(cacheTtl({ cache_creation: { ephemeral_1h_input_tokens: 500 } })).toBe(3_600_000)
+  const f = { hit: 90, at: 1_000_000, ttl: 300_000 }
+  expect(focusOf(f, 1_000_000, false)).toBe(90)
+  expect(focusOf(f, 1_150_000, false)).toBe(45)
+  expect(focusOf(f, 1_300_000, false)).toBe(0)
+  expect(focusOf(f, 9_000_000, false)).toBe(0)
+  expect(focusOf(f, 9_000_000, true)).toBe(90)
+  expect(focusOf(undefined, 0, false)).toBeUndefined()
+  // Its bar comes after health; its note says when the cache runs out.
+  expect(bars({ ctxUsed: 10, focus: f, week: 12 }, 1_150_000).map(b => [b.key, b.left])).toEqual([['hp', 90], ['fo', 45], ['sta', 88]])
+  expect(explain('fo', { focus: f }, 1_180_000)).toMatch(/90% of its last replies.*about 5 minutes.*expires in 2m/)
+  expect(explain('fo', { focus: f }, 9_000_000)).toMatch(/has expired/)
+  expect(explain('fo', { focus: { ...f, ttl: 3_600_000 } }, 1_180_000, true)).toMatch(/an hour.*holding/)
+
+  // On a card: a violet bar on medium and full cards, "cold" once drained.
+  const now = Date.now()
+  seed(on, [house('warm', { ctxUsed: 10, focus: { hit: 88, at: now, ttl: 3_600_000 } }), house('cold', { ctxUsed: 10, focus: { hit: 88, at: now - 600_000, ttl: 300_000 } })], {})
+  const ui = await $.ui.mount(PANE)
+  expect(await card(ui, 'warm')).toMatch(/>Focus<.*#b98cff.*>8[78]%</)
+  expect(await card(ui, 'cold')).toMatch(/>Focus<.*>cold</)
+  await ui.unmount()
+})
+
+test('a card shows the artifacts its session published: slots at the left of its last line, each a link that opens it', async ($, on) => {
+  const now = Date.now()
+  const arts = ['Village plan', 'Usage "dashboard"', 'Card mockups', 'Pitch deck', 'Old one', 'Older one'].map((title, i) => ({ title, url: `https://claude.ai/artifact/${i}`, at: now - (i + 1) * 60_000, by: i === 1 ? 'a1' : 'main' }))
+  const maker = house('maker', { ctxUsed: 10 }, { artifacts: arts, villagers: [
+    { id: 'main', label: 'Claude', type: 'main', mode: 'idle', place: 'home', since: 0 },
+    { id: 'a1', label: 'Explore', type: 'Explore', mode: 'research', place: 'library', since: 0 },
+  ] })
+  seed(on, [maker, house('none', { ctxUsed: 10 })], {})
+  const ui = await $.ui.mount(PANE)
+  // Not in the picture, which opens nothing.
+  expect(await card(ui, 'maker')).not.toContain('ARTIFACTS')
+  // As many as fit beside Chat and More, newest first; each one icon, with what it is as the link's title.
+  const slots = (await ui.findAll({ type: 'Markdown' })).filter(m => String(m.key).startsWith('art:maker:')).map(m => m.text)
+  expect(slots).toHaveLength(5)
+  expect(slots[0]).toMatch(/^\[🏺\]\(https:\/\/claude\.ai\/artifact\/0 "Village plan · published by Claude 1m ago"\)$/)
+  expect(slots[1]).toContain('](https://claude.ai/artifact/1 "Usage \'dashboard\' · published by Explore 2m ago")')
+  // They share the actions' line: the card is no taller for them.
+  expect(await acts(ui, 'maker')).toMatch(/Chat.*More/)
+  expect((await ui.findAll({ type: 'Markdown' })).some(m => String(m.key).startsWith('art:none:'))).toBe(false)
+  await ui.unmount()
+})

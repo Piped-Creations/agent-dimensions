@@ -39,8 +39,8 @@ export const hash = (s: string) => {
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
   return h >>> 0
 }
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
+export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+export const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 const r1 = (n: number) => Math.round(n * 10) / 10
 
 /** A darker shade of `#rrggbb`. */
@@ -125,6 +125,17 @@ const STRIDES = `${strideFrames('strideA', 1)}${strideFrames('strideB', -1)}`
 // ---------------------------------------------------------------------------
 type Unit = { key: string; house: House; v: Villager; act: Activity; color: string; main: boolean; label: string; leader?: string }
 
+/**
+ * A map's long animations (a race now and then, a plane passing) set to the wall clock: each redraw starts the
+ * picture's clock over, so a cycle with no delay would replay its first event at every redraw. Short loops are left be.
+ */
+export function onClock(map: string, now: number) {
+  return map.replace(/animation:([\w-]+) (\d+(?:\.\d+)?)s ([\w-]+(?:\([^)]*\))?)(?: (-?\d*\.?\d+)s)? infinite/g, (all, name: string, dur: string, ease: string, delay?: string) => {
+    const d = Number(dur)
+    return d < 20 ? all : `animation:${name} ${dur}s ${ease} -${((now / 1000 - Number(delay ?? 0)) % d).toFixed(1)}s infinite`
+  })
+}
+
 /** The units over a theme's map, for a pane `width` px wide. */
 /** `map`: the theme's vector map, drawn beneath the units; absent, the units alone (over a picture). */
 /** `side`: the cards and key in a column at the map's right (wide panes) instead of under it. */
@@ -205,6 +216,10 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
   .ring{animation:ring 2.4s ease-in-out infinite}
   .bar{animation:bar 1.4s linear infinite}
   .wb{animation:wb 1.1s ease-in-out infinite}
+  .lvs{font-size:${r1(fs * 1.3)}px;fill:#ffcf3f;stroke:#7a4b00;stroke-width:${r1(fs / 12)}px;animation:tw 1.6s ease-in-out infinite}
+  .lvt{font-size:${r1(fs * 1.05)}px;font-weight:800;fill:#ffcf3f;stroke:#3a2400;stroke-width:${r1(fs / 5)}px;paint-order:stroke}
+  @keyframes tw{0%,100%{opacity:.2}50%{opacity:1}}
+  @keyframes lvl{0%{opacity:0}3%{opacity:1}90%{opacity:1}100%{opacity:0}}
   .say{font-size:${r1(fs * 1.08)}px;font-weight:600;fill:#1c2433}
   @keyframes say{0%{opacity:0;transform:translateY(4px)}5%{opacity:1;transform:none}85%{opacity:1}100%{opacity:0}}
   @keyframes wb{50%{transform:translateY(-3px)}}
@@ -216,7 +231,7 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
 </style>`)
 
   out.push('<rect width="100%" height="100%" fill="#0b0f18"/>')
-  if (map) out.push(map.replace('<svg ', `<svg x="0" y="0" width="${MAP_W}" height="${MAP_H}" `))
+  if (map) out.push(onClock(map, now).replace('<svg ', `<svg x="0" y="0" width="${MAP_W}" height="${MAP_H}" `))
 
   // Zone names: the map's key.
   for (const act of theme.plain ? [] : ACTIVITIES) {
@@ -303,6 +318,15 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
         + `<rect x="${r1(tip + fs * 0.05)}" y="${r1(by + th - fs * 0.15)}" width="${r1(fs * 0.62)}" height="${r1(fs * 0.25)}" fill="#fff"/>`
         + `<text x="${r1(bx + tw / 2)}" y="${r1(by + th * 0.68)}" text-anchor="middle" class="say">${esc(text)}</text></g></g>`)
     }
+    const up = u.main ? u.house.stats?.levelUpAt : undefined
+    if (!lite && up !== undefined && now - up < 60_000) {
+      const cls = `l${hash(u.key).toString(36)}`
+      strolls.push(`.${cls}{animation:lvl 60s linear ${-r1((now - up) / 1000)}s 1 both}`)
+      const star = (x: number, y: number, d: number) => `<text x="${r1(x)}" y="${r1(y)}" text-anchor="middle" class="lvs" style="animation-delay:${d}s">✦</text>`
+      talk.push(`<g transform="translate(${r1(at.x)} ${r1(at.y)})"><g class="${cls}">${star(-fs * 1.6, top + fs * 0.4, 0)}${star(fs * 1.7, top + fs * 1.2, 0.4)}${star(-fs * 1.2, -fs * 0.6, 0.8)}${star(fs * 1.3, -fs * 1.6, 1.2)}`
+        + `<text y="${r1(top - fs * 0.9)}" text-anchor="middle" class="lvt">LEVEL UP!</text></g></g>`)
+    }
+    // Resting a while: a few z's drift up from it.
     const face = `scale(${r1(s * (u.main ? 1 : SUB_K))})${flip}` // helpers drawn ~70% size; shown ~90%
     const ring = RING[walking ? 'idle' : u.act]
     const barW = (u.main ? 46 : 36) * s
@@ -320,8 +344,26 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
     }
     out.push(`<g transform="translate(${r1(at.x)} ${r1(at.y)})"${walking ? ` class="walking${walk}"` : ''}>${stroll ? `<g class="${wander}">` : ''}<use href="#${ringId}"/>`
       + `<g transform="${face}">${stroll ? `<g class="${turn}">` : ''}<use href="#u-${mk}" class="c${i}"/>${walking || stroll ? '' : `<use href="#p-${u.act}" class="c${i}"/>`}${stroll ? '</g>' : ''}</g>`
-      + `${stroll ? '</g>' : lite ? '' : `<use href="#${barId}"/>`}`
+      + `${stroll ? `</g>` : lite ? '' : `<use href="#${barId}"/>`}`
       + `${bubble ? `<g transform="translate(0 ${r1(top - fs * 0.6)})"><use href="#${bubble}" class="wb"/></g>` : ''}</g>`)
+    // A boss fight (a failing test run): a monster beside the session's main unit, bigger with each failed run.
+    const boss = u.main ? u.house.boss : undefined
+    if (boss) {
+      if (!pieces.has('boss')) {
+        const ink = 'stroke="#2a0b45" stroke-linejoin="round"'
+        pieces.set('boss', `<g id="boss"><ellipse rx="16" ry="5" fill="#000" fill-opacity=".3"/><g class="wb">`
+          + `<path d="M-9 -32L-16 -46L-3 -37Z M9 -32L16 -46L3 -37Z" fill="#f2e6c9" ${ink} stroke-width="1.6"/>`
+          + `<path d="M-15 -2C-20 -26 -9 -39 0 -39C9 -39 20 -26 15 -2Q11 -7 7.5 -1Q4 -7 0 -1Q-4 -7 -7.5 -1Q-11 -7 -15 -2Z" fill="#8e2bd6" ${ink} stroke-width="2"/>`
+          + `<circle cx="-6" cy="-24" r="4.2" fill="#fff"/><circle cx="6" cy="-24" r="4.2" fill="#fff"/><circle cx="-5" cy="-23.4" r="1.9" fill="#d81e1e"/><circle cx="5" cy="-23.4" r="1.9" fill="#d81e1e"/>`
+          + `<path d="M-12 -31L-2 -27M12 -31L2 -27" ${ink} stroke-width="2.4" stroke-linecap="round"/>`
+          + `<path d="M-8 -14Q0 -9 8 -14L5.5 -10.5L3.5 -13L1.2 -10L-1.2 -13L-3.5 -10L-5.5 -13Z" fill="#2a0b45"/></g></g>`)
+      }
+      const big = s * (1 + Math.min(4, boss.fails - 1) * 0.12)
+      // Beside the unit, on the side with room.
+      const bx = at.x + (at.x > MAP_W * 0.82 ? -1 : 1) * 40 * s
+      talk.push(`<g transform="translate(${r1(bx)} ${r1(at.y)})"><use href="#boss" transform="scale(${r1(big)})"/>`
+        + `<text y="${r1(-50 * big - fs * 0.2)}" text-anchor="middle" class="lbl" style="fill:#ff9d9d">${esc(cut(boss.cmd, 18))} ×${boss.fails}</text></g>`)
+    }
     // Waiting for the person: an amber speech bubble with "!" over its head, bobbing.
     // Just published an artifact: a blue one with a little framed picture.
     const b = fs * 2.1
