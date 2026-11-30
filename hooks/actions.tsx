@@ -9,7 +9,7 @@ import type { Elements } from 'claude-code'
 export const LINKS = true
 
 // A link must be https to be drawn as one; nothing is ever opened.
-const HREF = 'https://agent-village.invalid/'
+const HREF = 'https://agent-dimensions.invalid/'
 
 /** `on`: the action is a tab that is open, so its link is drawn bold. */
 export type Action = { id: string; label: string; run: () => unknown; on?: boolean }

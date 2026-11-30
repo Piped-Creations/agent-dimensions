@@ -5,7 +5,7 @@ import { RTS_THEMES } from './rts-themes'
 import { sheetSvg } from './sheet'
 import { spriteFor } from './sprites'
 
-const LINK = 'https://agent-village.invalid/'
+const LINK = 'https://agent-dimensions.invalid/'
 type Found = { props: Record<string, unknown>; text: string }
 /** A session's card: the drawing that names it. */
 const card = async (ui: { findAll: (q: never) => Promise<Found[]> }, name: string) =>
@@ -22,8 +22,8 @@ test('cards draw with sessions on the desktop', async ($, on) => {
   on('prompt.submit', () => ({}) as never)
   on('store.get', (_, e) => ({ value: (e as { key: string }).key === 'cards' ? 'full' : undefined }) as never)
   on('state.get', (_, e) => ({ value: (e as { key?: string }).key === 'theme' ? { value: 'medieval', version: 1 } : { value: { shape: 'houses-3', value: crew }, version: 1 } }))
-  const ui = await $.ui.mount({ plugin: 'agent-village', component: 'Pane', requestId: 'agent-village', surface: 'desktop',
-    props: { title: 'Agent Village', isFocused: false, bodyColumns: 120, placement: 'dock', scroll: { offset: 0, bodyRows: 50 }, view: {} } })
+  const ui = await $.ui.mount({ plugin: 'agent-dimensions', component: 'Pane', requestId: 'agent-dimensions', surface: 'desktop',
+    props: { title: 'Agent Dimensions', isFocused: false, bodyColumns: 120, placement: 'dock', scroll: { offset: 0, bodyRows: 50 }, view: {} } })
 
   // The map's own banner counts the sessions: the pane has no title line over it.
   expect((await ui.findAll({ type: 'Svg' })).some(s => /1 sessions/.test(String(s.props.source)))).toBe(true)
@@ -48,7 +48,7 @@ test('cards draw with sessions on the desktop', async ($, on) => {
   await ui.unmount()
 })
 
-test('the card shows level-ups, low health, loot, quests and badges', async ($, on) => {
+test('the card shows level-ups, loot, quests and badges', async ($, on) => {
   const now = Date.now()
   const crew = [
     { id: 's2', name: 'game', cwd: '/g', updated: now, ended: false,
@@ -60,11 +60,11 @@ test('the card shows level-ups, low health, loot, quests and badges', async ($, 
   ]
   on('store.get', (_, e) => ({ value: (e as { key: string }).key === 'cards' ? 'full' : undefined }) as never)
   on('state.get', (_, e) => ({ value: (e as { key?: string }).key === 'theme' ? { value: 'medieval', version: 1 } : { value: { shape: 'houses-3', value: crew }, version: 1 } }))
-  const ui = await $.ui.mount({ plugin: 'agent-village', component: 'Pane', requestId: 'agent-village', surface: 'desktop',
-    props: { title: 'Agent Village', isFocused: false, bodyColumns: 120, placement: 'dock', scroll: { offset: 0, bodyRows: 50 }, view: {} } })
+  const ui = await $.ui.mount({ plugin: 'agent-dimensions', component: 'Pane', requestId: 'agent-dimensions', surface: 'desktop',
+    props: { title: 'Agent Dimensions', isFocused: false, bodyColumns: 120, placement: 'dock', scroll: { offset: 0, bodyRows: 50 }, view: {} } })
 
   const sheet = await card(ui, 'game')
-  for (const part of ['LEVEL UP! Lv 15', 'Full party unlocked', 'Low health', "New: Scout's report", 'Task: Find the bubble code', 'Found the bubble code in rts', '>1/3<', '▶ Add sounds']) expect(sheet).toContain(part)
+  for (const part of ['LEVEL UP! Lv 15', 'Full party unlocked', "New: Scout's report", 'Task: Find the bubble code', 'Found the bubble code in rts', '>1/3<', '▶ Add sounds']) expect(sheet).toContain(part)
   // Each badge says how it is earned when hovered: held ones as they are, the others locked.
   expect(sheet).toContain('🎉 Full party')
   expect(sheet).toContain('🔒 Night owl')

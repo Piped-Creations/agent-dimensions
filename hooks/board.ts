@@ -1,4 +1,5 @@
 import type { House } from '../types'
+import { bossFor } from './bosses'
 import { ACTIVITY_OF, WHAT } from './rts-themes'
 import type { Activity, RtsTheme } from './rts-themes'
 import { hash, RING } from './rts'
@@ -115,8 +116,8 @@ export function drawBoard(theme: RtsTheme, cols: number, rows: number, houses: r
       if (hp !== undefined) row.push({ t: '♥ ', c: hpColor(hp) }, { t: `${String(hp).padStart(3)}%  `, c: hpColor(hp), b: hp < LOW_HP })
       if (h.stats?.xp) row.push({ t: `Lv ${levelOf(h.stats.xp)}`.padEnd(7), c: '#c9a85a' })
       if (h.stats?.usd !== undefined) row.push({ t: `$${h.stats.usd.toFixed(2)}`, d: true })
-      if (h.boss) row.push({ t: `  👹 ${h.boss.cmd} ×${h.boss.fails}`, c: '#ff4d4d' })
-      if (hp !== undefined && hp < LOW_HP) row.push({ t: '  low health: /compact, or it compacts itself at 0', c: '#ff4d4d' })
+      if (h.boss) row.push({ t: `  ${bossFor(theme.key).icon} ${h.boss.cmd} ×${h.boss.fails}`, c: '#ff4d4d' })
+      if (hp !== undefined && hp < LOW_HP) row.push({ t: '  low health: /compact', c: '#ff4d4d' })
       lines.push(row)
     }
   }

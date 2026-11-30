@@ -1,8 +1,8 @@
-# Agent Village
+# Agent Dimensions
 
 A Claude Code mod that turns your sessions into an RTS-style map. Every session and its agents walk around as characters, heading to the area for what they're doing: reading code, editing files, running commands, web and MCP, or planning. Idle agents wander.
 
-![Neon City theme](screenshots/neon.jpg)
+![Neon City dimension](screenshots/neon.jpg)
 
 ## Agent cards
 
@@ -10,9 +10,9 @@ Every session gets an RPG character sheet: level, health, focus, loot, badges, q
 
 <img src="screenshots/cards.jpg" width="640" alt="A full card with a boss fight, loot, badges and quests, beside two medium cards: one leveling up, one waiting for you">
 
-## Themes
+## Dimensions
 
-Switch with `/village theme <name>`.
+Jump with `/warp <name>`, e.g. `/warp cats`. `/warp dimensions` lists them.
 
 | | |
 |---|---|
@@ -27,17 +27,17 @@ Switch with `/village theme <name>`.
 
 | Where | What you get |
 |---|---|
-| Claude Code desktop app (Code tab) | The full map, in every theme above |
-| Claude Code in a terminal | A themed board of panels (see below) |
+| Claude Code desktop app (Code tab) | The full map, in every dimension above |
+| Claude Code in a terminal | A board of panels for each dimension (see below) |
 | VS Code extension, mobile, claude.ai | Nothing: they don't show mod panes |
 
 ## Terminal mode
 
-In a terminal, each theme draws as a board with one panel per area. Agents show in their session's color: busy ones spin, resting ones show `zz`, and any agent waiting on you (a permission prompt or a question) is flagged in amber at the top.
+In a terminal, each dimension draws as a board with one panel per area. Agents show in their session's color: busy ones spin, resting ones show `zz`, and any agent waiting on you (a permission prompt or a question) is flagged in amber at the top.
 
-<img src="screenshots/terminal.png" width="640" alt="Terminal mode: the Medieval theme as six panels">
+<img src="screenshots/terminal.png" width="640" alt="Terminal mode: the Medieval dimension as six panels">
 
-The terminal also has two pixel towns of its own: **Cozy Town** (`town`) and **Crab Beach** (`beach`). Desktop and terminal each remember their own theme and only list the themes they can draw.
+The terminal also has two pixel towns of its own: **Cozy Town** (`town`) and **Crab Beach** (`beach`). Desktop and terminal each remember their own dimension and only list the dimensions they can draw.
 
 On the desktop map, an agent waiting on you gets an amber "!" over its head.
 
@@ -46,7 +46,7 @@ On the desktop map, an agent waiting on you gets an amber "!" over its head.
 Paste this into Claude Code:
 
 ```
-Install the Claude Code mod at https://github.com/lookitstony/agent-village by following the "For agents" section of its README.
+Install the Claude Code mod at https://github.com/lookitstony/agent-dimensions by following the "For agents" section of its README.
 ```
 
 ### For agents
@@ -54,10 +54,10 @@ Install the Claude Code mod at https://github.com/lookitstony/agent-village by f
 1. Run this in a shell:
 
    ```
-   claude plugin install agent-village --marketplace lookitstony/agent-village
+   claude plugin install agent-dimensions --marketplace lookitstony/agent-dimensions
    ```
 
-2. If it reports `Installed agent-village`, tell the user it's installed and loads in sessions started from now on. In a new session, `/village` opens the map.
+2. If it reports `Installed agent-dimensions`, tell the user it's installed and loads in sessions started from now on. In a new session, `/warp` opens the map.
 3. If it fails, show the user the error. Don't retry with different flags.
 
 ## Install it yourself
@@ -65,7 +65,7 @@ Install the Claude Code mod at https://github.com/lookitstony/agent-village by f
 At the prompt of a terminal Claude Code session:
 
 ```
-/plugin install agent-village --marketplace lookitstony/agent-village
+/plugin install agent-dimensions --marketplace lookitstony/agent-dimensions
 ```
 
 Answer `y` to add the marketplace, then press Enter for the user scope.
@@ -73,17 +73,17 @@ Answer `y` to add the marketplace, then press Enter for the user scope.
 From a shell:
 
 ```
-claude plugin install agent-village --marketplace lookitstony/agent-village
+claude plugin install agent-dimensions --marketplace lookitstony/agent-dimensions
 ```
 
-In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `lookitstony/agent-village`, then **Add plugin**.
+In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `lookitstony/agent-dimensions`, then **Add plugin**.
 
 ## Cards
 
 Each session gets a character sheet under the map. Hover anything on it to see what it means.
 
 - **Top:** model, level and 💰 estimated cost. Levels come from tokens worked.
-- **❤ Health:** context left. It drains past 200k and empties where the chat compacts by itself.
+- **❤ Health:** context left. It drains past 200k and empties where the chat auto-compacts, if that's on.
 - **🔮 Focus:** how warm the prompt cache is, meaning the share of recent work served from cache. It drains while the session sits idle (the cache lasts about 5 minutes, or an hour on some plans) and refills as you work.
 - **⚡ Stamina and ✦ Mana:** 5-hour and 7-day usage left. With no 5-hour limit, the 7-day limit shows as ⚡.
 - Full cards always show ❤, 🔮 and ⚡ so they line up. Before the first reading they sit at 100%, 0% and 0%.
@@ -92,7 +92,7 @@ Each session gets a character sheet under the map. Hover anything on it to see w
 Along the bottom of each card:
 
 - **💬 Chat:** see the session's last line and reply. A reply to your own session goes in as your prompt; a reply to another session arrives there as a message from this one.
-- **🧪 Potion:** shows on your own card at 75% ❤ or less. Click it, then **Drink**, to compact the chat between turns. Under 25%, the card warns that health is low. You don't need to do anything, since Claude compacts on its own at 0.
+- **🧪 Potion:** shows on your own card at 75% ❤ or less. Click it, then **Drink**, to compact the chat between turns. A session can only compact itself, so other sessions' cards don't show it.
 - **🏺 Artifacts:** your session's five newest published artifacts. Click one to open it.
 
 ## Game bits
@@ -101,23 +101,23 @@ Along the bottom of each card:
 - **Helpers:** subagents get small dashed cards in their main agent's color, with a class like [Scout], [Strategist] or [Adventurer].
 - **Level ups:** a small note pops over the card's model line (the card doesn't grow), and sparkles appear over the agent on the map.
 - **Loot:** a finished helper leaves its report in a loot slot (📜 Scout, 🗺️ Strategist, ⚔️ Adventurer …). Hover a slot to read whose it was, the task and the report. New reports stay lit for 10 minutes so you know to look.
-- **Boss fights:** a failing test run (`npm test`, `pytest`, `cargo test` …) summons a 👹 beside the session on the map and on its card, growing with each failed run. Passing tests slay it, drop loot and earn the 🗡️ Bugslayer badge.
+- **Boss fights:** a failing test run (`npm test`, `pytest`, `cargo test` …) summons the dimension's own boss beside the session on the map and on its card (a dragon in Medieval, a kraken in Pirates, a paper jam in Office), growing with each failed run. Passing tests slay it, drop loot and earn the 🗡️ Bugslayer badge.
 - **Quests:** the main agent's to-do list, with a done count. Hover it to read the list.
 - **Achievements:** 🖼️ Publisher, 🎉 Full party, 💎 Millionaire, ⭐ Veteran, ✅ Questmaster, 🦉 Night owl, 🧪 Alchemist and 🗡️ Bugslayer. A full card shows all eight and lights the ones its session earned. Hover any badge to see how to earn it.
 - **Published artifacts:** a newly published artifact puts a blue picture bubble over its agent for about a minute. The **🖼️ Published** tab, under the cards and under the terminal board, links to the six newest across all your sessions.
-- **Sounds:** each theme has its own chimes for *waiting for you*, *level up*, *done* and *loot*.
+- **Sounds:** each dimension has its own chimes for *waiting for you*, *level up*, *done* and *loot*.
 
 ## Settings
 
-Under the cards are three tabs, one open at a time: **⚙ Settings** (theme, cards, chat, sound, key, fit), **🖼️ Published** and **❓ Guide**. The same settings work as commands:
+Under the cards are three tabs, one open at a time: **⚙ Settings** (dimension, cards, chat, sound, key, fit), **🖼️ Published** and **❓ Guide**. The same settings work as commands:
 
 | Command | What it does |
 |---|---|
-| `/village` | Open the map |
-| `/village themes` | List the themes |
-| `/village theme <name>` | Switch theme, e.g. `/village theme neon` |
-| `/village key on\|off` | Show or hide the key |
-| `/village cards full\|medium\|basic` | Full sheets, medium cards, or basic ones |
-| `/village sound all\|minimal\|off` | Every sound, only the ones that need you (waiting, done), or none |
-| `/village menu on\|off` | Unfold or fold the settings |
-| `/village chat auto\|chatty\|normal\|quiet\|off` | How much agents say in bubbles (auto talks less in a crowd) |
+| `/warp` | Open the map |
+| `/warp dimensions` | List the dimensions |
+| `/warp <name>` | Jump to a dimension, e.g. `/warp neon` |
+| `/warp key on\|off` | Show or hide the key |
+| `/warp cards full\|medium\|basic` | Full sheets, medium cards, or basic ones |
+| `/warp sound all\|minimal\|off` | Every sound, only the ones that need you (waiting, done), or none |
+| `/warp menu on\|off` | Unfold or fold the settings |
+| `/warp chat auto\|chatty\|normal\|quiet\|off` | How much agents say in bubbles (auto talks less in a crowd) |

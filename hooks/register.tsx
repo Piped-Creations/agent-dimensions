@@ -165,14 +165,14 @@ async function stats($: EngineInterface): Promise<Stats> {
 
 const GONE_MS = 30 * 60_000 // hide closed sessions quiet for longer than this
 const BUSY_MS = 30_000 // a transcript-only session written to this recently is busy
-const PANE = 'agent-village'
+const PANE = 'agent-dimensions'
 // The scene repaints in place (`$.ui.blit`) every frame.
 const FRAME_MS = 100
 
-const houses = atom({ plugin: 'agent-village', key: 'houses' } as const, [], { shape: 'houses-3' })
+const houses = atom({ plugin: 'agent-dimensions', key: 'houses' } as const, [], { shape: 'houses-3' })
 // Each surface remembers its own theme: a terminal has two (the pixel towns) that the desktop cannot draw.
-const themeRef = { plugin: 'agent-village', key: 'theme' } as const
-const termRef = { plugin: 'agent-village', key: 'termTheme' } as const
+const themeRef = { plugin: 'agent-dimensions', key: 'theme' } as const
+const termRef = { plugin: 'agent-dimensions', key: 'termTheme' } as const
 
 // The terminal's pixel towns share the walkers; each lays out its own map and draws it its own way.
 type Theme = {
@@ -201,7 +201,7 @@ const TOWN = THEMES.town!
 // as boards of panels, and the pixel towns.
 const MAP_LIST = RTS_THEMES.map(t => ({ key: t.key, title: t.title }))
 const TERM_LIST = [...MAP_LIST, ...Object.entries(THEMES).map(([key, t]) => ({ key, title: t.title }))]
-// Whether the pane was last drawn in a terminal: which themes `/village theme` offers and sets, and which sounds play.
+// Whether the pane was last drawn in a terminal: which themes `/warp <dimension>` offers and sets, and which sounds play.
 let inTerminal = false
 const themesHere = () => (inTerminal ? TERM_LIST : MAP_LIST)
 
@@ -256,7 +256,7 @@ let newBadge: House['newBadge']
 const helpersSeen = new Set<string>()
 
 type Sound = 'alert' | 'level' | 'done' | 'loot'
-/** Plays one of the theme's sounds, where the sound setting lets its kind through (`/village sound all|minimal|off`). */
+/** Plays one of the theme's sounds, where the sound setting lets its kind through (`/warp sound all|minimal|off`). */
 const lastSound = new Map<Sound, number>()
 async function sound($: EngineInterface, kind: Sound) {
   // One of a kind at a time: ten helpers finishing together chime once.
@@ -592,7 +592,7 @@ export const register: Register = on => {
     const term = kept === 'village' ? 'town' : kept
     if (typeof term === 'string' && TERM_LIST.some(t => t.key === term)) await $.state.set(termRef, term)
 
-    await $.command.register({ name: 'village', description: 'Open the agent village. `/village help` lists its themes and settings (they are in the pane\'s menu too)' })
+    await $.command.register({ name: 'warp', description: 'Open Agent Dimensions. `/warp cats` jumps to a dimension, `/warp dimensions` lists them, `/warp help` adds the settings' })
 
     $.clock.every(FRAME_MS, () => void tickTown($))
     $.clock.every(2000, () => void scan($))
@@ -602,7 +602,7 @@ export const register: Register = on => {
     await publish($)
     await scanTranscripts($)
     await scan($)
-    void $.ui.open({ id: PANE, title: 'Agent Village', columns: 200 })
+    void $.ui.open({ id: PANE, title: 'Agent Dimensions', columns: 200 })
 
     return next(e)
   })
@@ -737,7 +737,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'village' }, async ($, e) => {
+  on('command.run', { command: 'warp' }, async ($, e) => {
     const [word, name = ''] = String(e.args ?? '').trim().split(/\s+/)
     if (word === 'key') {
       await $.store.set('key', name !== 'off')
@@ -747,7 +747,7 @@ export const register: Register = on => {
     if (word === 'sound') {
       // Minimal: only what needs the person, an agent waiting on them or a turn done.
       const mode = name === 'on' ? 'all' : name
-      if (mode !== 'all' && mode !== 'minimal' && mode !== 'off') return { text: 'Sound: /village sound all|minimal|off' }
+      if (mode !== 'all' && mode !== 'minimal' && mode !== 'off') return { text: 'Sound: /warp sound all|minimal|off' }
       await $.store.set('sound', mode)
       if (mode !== 'off') void sound($, 'done')
       $.ui.invalidate('ui.render')
@@ -755,7 +755,7 @@ export const register: Register = on => {
     }
     if (word === 'cards') {
       // Full character-sheet cards, or basic ones: name, agents and chat only.
-      if (name !== 'full' && name !== 'medium' && name !== 'basic') return { text: 'Cards: /village cards full|medium|basic' }
+      if (name !== 'full' && name !== 'medium' && name !== 'basic') return { text: 'Cards: /warp cards full|medium|basic' }
       await $.store.set('cards', name)
       $.ui.invalidate('ui.render')
       return { text: `Cards ${name}.` }
@@ -784,19 +784,21 @@ export const register: Register = on => {
       $.ui.invalidate('ui.render')
       return { text: `Settings ${name !== 'off' ? 'unfolded' : 'folded'}.` }
     }
-    if (word === 'themes' || word === 'help') {
+    if (word === 'dimensions' || word === 'help') {
       const here = themesHere().map(t => `  ${t.key.padEnd(9)} ${t.title}`).join('\n')
-      return { text: `Themes (/village theme <name>):\n${here}\nAlso: /village sound all|minimal|off, /village cards full|medium|basic, /village chat auto|chatty|normal|quiet|off, /village key on|off, /village menu on|off\n⚙ Settings under the pane's cards has the same switches; 🖼️ Published and ❓ Guide are tabs beside it.` }
+      const list = `Dimensions (/warp <name>):\n${here}`
+      if (word === 'dimensions') return { text: list }
+      return { text: `${list}\nAlso: /warp dimensions, /warp sound all|minimal|off, /warp cards full|medium|basic, /warp chat auto|chatty|normal|quiet|off, /warp key on|off, /warp menu on|off\n⚙ Settings under the pane's cards has the same switches; 🖼️ Published and ❓ Guide are tabs beside it.` }
     }
-    if (word === 'theme') {
-      // A surface's own themes only: the pixel towns are the terminal's alone.
-      const mine = themesHere().find(t => t.key === name)
-      if (!mine) return { text: `Themes: ${themesHere().map(t => t.key).join(', ')}` }
-      await setTheme($, name)
-      return { text: `Switched to ${mine.title}.` }
+    if (word) {
+      // A surface's own dimensions only: the pixel towns are the terminal's alone.
+      const mine = themesHere().find(t => t.key === word.toLowerCase())
+      if (!mine) return { text: `No dimension called ${word}. Dimensions: ${themesHere().map(t => t.key).join(', ')}` }
+      await setTheme($, mine.key)
+      return { text: `Warped to ${mine.title}.` }
     }
-    await $.ui.open({ id: PANE, title: 'Agent Village', columns: 200 })
-    return { text: 'Agent town opened.' }
+    await $.ui.open({ id: PANE, title: 'Agent Dimensions', columns: 200 })
+    return { text: 'Agent Dimensions opened.' }
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {

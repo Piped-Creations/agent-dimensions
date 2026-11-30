@@ -1,4 +1,5 @@
 import type { House, Villager } from '../types'
+import { bossFor } from './bosses'
 import { ACTIVITY_OF, WHAT } from './rts-themes'
 import { chatLevel, SAY_MS, speaks } from './say'
 import type { Chat } from './say'
@@ -56,6 +57,7 @@ function darker(c: string) {
 type P = { x: number; y: number }
 type Motion = { dest: string; to: P; from?: P; t0: number; dur: number }
 const motions = new Map<string, Motion>()
+let mapKey: string | undefined // the theme they are on
 
 function posAt(m: Motion, now: number): P {
   if (!m.from || now - m.t0 >= m.dur) return m.to
@@ -174,6 +176,10 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
 
   const byAct = new Map<Activity, Unit[]>()
   for (const u of units) byAct.set(u.act, [...(byAct.get(u.act) ?? []), u])
+  // A spot on one map means nothing on another: on a new theme the units start in their areas.
+  const settled = mapKey === theme.key
+  if (!settled) motions.clear()
+  mapKey = theme.key
   const placed: { u: Unit; m: Motion }[] = []
   const strolls: string[] = []
   const pieces = new Map<string, string>()
@@ -183,7 +189,7 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
     here.forEach((u, k) => {
       const leader = u.leader ? motions.get(u.leader) : undefined
       // A new subagent walks out from its main unit.
-      const start = !motions.has(u.key) && leader ? posAt(leader, now) : undefined
+      const start = settled && !motions.has(u.key) && leader ? posAt(leader, now) : undefined
       placed.push({ u, m: moveTo(u.key, act, slot(theme.zones[act], k, gap), start, now) })
     })
   }
@@ -350,13 +356,7 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
     const boss = u.main ? u.house.boss : undefined
     if (boss) {
       if (!pieces.has('boss')) {
-        const ink = 'stroke="#2a0b45" stroke-linejoin="round"'
-        pieces.set('boss', `<g id="boss"><ellipse rx="16" ry="5" fill="#000" fill-opacity=".3"/><g class="wb">`
-          + `<path d="M-9 -32L-16 -46L-3 -37Z M9 -32L16 -46L3 -37Z" fill="#f2e6c9" ${ink} stroke-width="1.6"/>`
-          + `<path d="M-15 -2C-20 -26 -9 -39 0 -39C9 -39 20 -26 15 -2Q11 -7 7.5 -1Q4 -7 0 -1Q-4 -7 -7.5 -1Q-11 -7 -15 -2Z" fill="#8e2bd6" ${ink} stroke-width="2"/>`
-          + `<circle cx="-6" cy="-24" r="4.2" fill="#fff"/><circle cx="6" cy="-24" r="4.2" fill="#fff"/><circle cx="-5" cy="-23.4" r="1.9" fill="#d81e1e"/><circle cx="5" cy="-23.4" r="1.9" fill="#d81e1e"/>`
-          + `<path d="M-12 -31L-2 -27M12 -31L2 -27" ${ink} stroke-width="2.4" stroke-linecap="round"/>`
-          + `<path d="M-8 -14Q0 -9 8 -14L5.5 -10.5L3.5 -13L1.2 -10L-1.2 -13L-3.5 -10L-5.5 -13Z" fill="#2a0b45"/></g></g>`)
+        pieces.set('boss', `<g id="boss"><ellipse rx="18" ry="5" fill="#000" fill-opacity=".3"/><g class="wb">${bossFor(theme.key).art}</g></g>`)
       }
       const big = s * (1 + Math.min(4, boss.fails - 1) * 0.12)
       // Beside the unit, on the side with room.

@@ -76,7 +76,7 @@ export function sessionHp(st: Stats | undefined) {
   return st.ctxUsed === undefined ? undefined : 100 - st.ctxUsed
 }
 
-/** Under this much health a card says so. */
+/** Under this much health the terminal board says so. */
 export const LOW_HP = 25
 /** At or under this much health, a session's own card offers a health potion: compact now. */
 export const POTION_HP = 75
@@ -182,7 +182,7 @@ export function explain(key: Bar['key'] | 'gold', st: Stats, now: number, busy =
   if (key === 'hp') {
     const end = st.ctxWindow ? Math.min(st.ctxWindow, st.ctxLimit ?? st.ctxWindow) : undefined
     const used = st.ctxTokens !== undefined && end ? ` ${kilo(st.ctxTokens)} of ${kilo(end)} tokens used.` : ''
-    return `Health is the room left in Claude's memory of this chat (its context).${used} At 0 Claude compacts by itself: older messages become a summary. Nothing breaks, so you never have to act.`
+    return `Health is the room left in Claude's memory of this chat (its context).${used} ${st.ctxLimit !== undefined ? 'At 0 auto-compact turns older messages into a summary.' : 'Auto-compact is off or unknown here, so compact before it runs out.'} The potion on your own card compacts now.`
   }
   if (key === 'fo') {
     const f = st.focus
@@ -199,7 +199,7 @@ export function explain(key: Bar['key'] | 'gold', st: Stats, now: number, busy =
 
 /** The guide: what everything on a card means, for someone new to it. */
 export const GUIDE: [string, string][] = [
-  ['❤ Health', "room left in Claude's memory of the chat. At 0 it compacts by itself."],
+  ['❤ Health', "room left in Claude's memory of the chat. At 0 it compacts by itself where auto-compact is on."],
   ['🧪 Potion', `"🧪 Potion" appears on your own card, beside Chat, at ${POTION_HP}% health or less. It compacts the chat now (it asks first).`],
   ['🔮 Focus', "how warm Claude's cache is: the share of its recent work that came from the cache (cheap and fast). It drains while the session sits idle (the cache lives about 5 minutes, an hour on some plans) and refills as you work."],
   ['⚡ Stamina', 'your 5-hour usage limit (the 7-day one where the account has no 5-hour limit).'],

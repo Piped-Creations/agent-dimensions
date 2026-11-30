@@ -76,7 +76,7 @@ export type Stats = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'agent-village': {
+    'agent-dimensions': {
       houses: Shaped<House[]>
       theme: string
       termTheme: string

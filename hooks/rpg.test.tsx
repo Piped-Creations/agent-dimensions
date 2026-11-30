@@ -4,12 +4,13 @@ import type { TestBody } from 'claude-code/testing'
 import type { House, Stats } from '../types'
 import { rtsOverlay } from './rts'
 import { paneLayout } from './layout'
+import { bossFor } from './bosses'
 import { RTS_THEMES } from './rts-themes'
 import { spriteFor } from './sprites'
 import { bars, cacheHit, cacheTtl, explain, fight, focusOf, hpOf, levelOf, testRun, xpOf } from './stats'
 
-const PANE = { plugin: 'agent-village', component: 'Pane', requestId: 'agent-village', surface: 'desktop',
-  props: { title: 'Agent Village', isFocused: false, bodyColumns: 120, placement: 'dock', scroll: { offset: 0, bodyRows: 50 }, view: {} } } as const
+const PANE = { plugin: 'agent-dimensions', component: 'Pane', requestId: 'agent-dimensions', surface: 'desktop',
+  props: { title: 'Agent Dimensions', isFocused: false, bodyColumns: 120, placement: 'dock', scroll: { offset: 0, bodyRows: 50 }, view: {} } } as const
 
 const house = (id: string, stats: Stats, more: Partial<House> = {}): House => ({
   id, name: id, cwd: `/${id}`, updated: Date.now(), ended: false, stats,
@@ -39,7 +40,7 @@ function seed(on: On, crew: House[], store: Record<string, unknown> = { cards: '
   return { store, theme: () => theme, termTheme: () => termTheme }
 }
 
-const LINK = 'https://agent-village.invalid/'
+const LINK = 'https://agent-dimensions.invalid/'
 type Found = { props: Record<string, unknown>; text: string }
 type Ui = { find: (q: never) => Promise<Found | undefined>; findAll: (q: never) => Promise<Found[]> }
 /** A session's card (the drawing that names it), and the line of actions under it. */
@@ -93,14 +94,14 @@ test('the potion waits for the turn to end', async ($, on) => {
     return { result: { answers: { [q]: answer } }, text: answer } as never
   })
   const ui = await $.ui.mount(PANE)
-  expect(await card(ui, 'own')).toContain('Low health')
+  expect(await card(ui, 'own')).not.toContain('Low health')
   await ui.press({ key: 'acts:own', link: { href: `${LINK}potion` } })
   expect(asked).toHaveLength(0)
   expect(compacted).toBe(0)
   await ui.unmount()
 })
 
-test('the menu is a line of tabs, one open at a time: settings are pickers that set what /village sets', async ($, on) => {
+test('the menu is a line of tabs, one open at a time: settings are pickers that set what /warp sets', async ($, on) => {
   const { store, theme } = seed(on, [house('own', { usd: 1 }, { badges: ['slayer'], artifacts: [{ title: 'Sheets', url: 'https://claude.ai/artifact/1', at: 1, by: 'main' }] }), house('other', {})])
   const ui = await $.ui.mount(PANE)
   const menu = (id: string) => ui.press({ key: 'menu', link: { href: `${LINK}${id}` } })
@@ -187,10 +188,12 @@ test('in a terminal the menu is buttons, and the pixel towns are themes there al
   expect(store.theme).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /Crab Beach/ })).toBeDefined()
   expect(await ui.find({ type: 'Raster' })).toBeDefined()
-  // `/village theme` offers and sets the same ones, for the terminal alone.
-  const run = async (args: string) => ((await $.command.run({ command: 'village', args } as never)) as { text?: string }).text
-  expect(await run('theme village')).toMatch(/^Themes: .*pirates, neon, town, beach$/)
-  expect(await run('theme dashboard')).toBe('Switched to Dashboard.')
+  // `/warp <dimension>` offers and sets the same ones, for the terminal alone.
+  const run = async (args: string) => ((await $.command.run({ command: 'warp', args } as never)) as { text?: string }).text
+  expect(await run('village')).toMatch(/^No dimension called village. Dimensions: .*pirates, neon, town, beach$/)
+  const list = await run('dimensions')
+  for (const key of [...RTS_THEMES.map(t => t.key), 'town', 'beach']) expect(list).toMatch(new RegExp(`^  ${key} `, 'm'))
+  expect(await run('dashboard')).toBe('Warped to Dashboard.')
   expect(termTheme()).toBe('dashboard')
   expect(theme()).toBe('medieval')
   await ui.unmount()
@@ -199,8 +202,9 @@ test('in a terminal the menu is buttons, and the pixel towns are themes there al
 test('the desktop does not take the terminal\'s pixel towns', async ($, on) => {
   const { theme } = seed(on, [house('own', { usd: 1 })])
   const ui = await $.ui.mount(PANE)
-  const run = async (args: string) => ((await $.command.run({ command: 'village', args } as never)) as { text?: string }).text
-  expect(await run('theme town')).toMatch(/^Themes: dashboard, .*neon$/)
+  const run = async (args: string) => ((await $.command.run({ command: 'warp', args } as never)) as { text?: string }).text
+  expect(await run('town')).toMatch(/^No dimension called town. Dimensions: dashboard, .*neon$/)
+  expect(await run('dimensions')).not.toMatch(/town/)
   expect(theme()).toBe('medieval')
   await ui.unmount()
 })
@@ -314,10 +318,34 @@ test('the boss stands by its session on the map and on its card', async ($, on) 
   expect(svg).toContain('npm test ×3')
   expect(rtsOverlay(rts, spriteFor(rts.key), [house('s2', {})], 900).svg).not.toContain('boss')
 
+  // Each theme has a boss of its own.
+  expect(new Set(RTS_THEMES.map(t => bossFor(t.key).name)).size).toBe(RTS_THEMES.length)
+  expect(svg).toContain(bossFor('medieval').art)
+
   seed(on, [fighting])
   const ui = await $.ui.mount(PANE)
   const sheet = await card(ui, 's1')
-  expect(sheet).toMatch(/👹 Boss<\/tspan> npm test</)
+  expect(sheet).toMatch(/<\/tspan> npm test</)
+  expect(RTS_THEMES.some(t => sheet.includes(`${bossFor(t.key).icon} ${bossFor(t.key).name}<`))).toBe(true)
+})
+
+test('on a new theme units stand in their areas: they do not walk in from the last map', () => {
+  const crew = house('s9', {})
+  crew.villagers = [...crew.villagers, { id: 'h1', label: 'Plan', type: 'Plan', mode: 'research', place: 'hall', since: 0 }]
+  const at = (key: string) => {
+    const t = RTS_THEMES.find(one => one.key === key)!
+    return { zone: t.zones.idle, svg: rtsOverlay(t, spriteFor(key), [crew], 900).svg }
+  }
+  at('medieval')
+  const { zone, svg } = at('neon')
+  expect(svg).toContain(`translate(${zone.x} ${zone.y})`)
+  expect(svg).not.toContain('class="walking')
+})
+
+test('the boss on a card shows how long it has stood', async ($, on) => {
+  seed(on, [house('s1', { usd: 1 }, { boss: { cmd: 'npm test', fails: 3, since: Date.now() - 240_000 } })])
+  const ui = await $.ui.mount(PANE)
+  const sheet = await card(ui, 's1')
   expect(sheet).toContain('>×3 · 4m<')
   await ui.unmount()
 })
@@ -437,13 +465,14 @@ test('a card shows the artifacts its session published: slots at the left of its
   const ui = await $.ui.mount(PANE)
   // Not in the picture, which opens nothing.
   expect(await card(ui, 'maker')).not.toContain('ARTIFACTS')
-  // As many as fit beside Chat and More, newest first; each one icon, with what it is as the link's title.
-  const slots = (await ui.findAll({ type: 'Markdown' })).filter(m => String(m.key).startsWith('art:maker:')).map(m => m.text)
-  expect(slots).toHaveLength(5)
-  expect(slots[0]).toMatch(/^\[🏺\]\(https:\/\/claude\.ai\/artifact\/0 "Village plan · published by Claude 1m ago"\)$/)
-  expect(slots[1]).toContain('](https://claude.ai/artifact/1 "Usage \'dashboard\' · published by Explore 2m ago")')
+  // As many as fit beside Chat and More, newest first; each a slot, a link over it, and a note for hovering it.
+  const links = await ui.findAll({ type: 'Link' })
+  expect(links.map(l => l.props.href)).toEqual(arts.slice(0, 5).map(a => a.url))
+  const pictures = (await ui.findAll({ type: 'Svg' })).map(n => String(n.props.alt))
+  expect(pictures).toContain('Artifact: Village plan')
+  expect(pictures).toContain('Village plan, Claude · 1m ago')
+  expect(pictures).toContain('Usage "dashboard", Explore · 2m ago')
   // They share the actions' line: the card is no taller for them.
   expect(await acts(ui, 'maker')).toMatch(/Chat.*More/)
-  expect((await ui.findAll({ type: 'Markdown' })).some(m => String(m.key).startsWith('art:none:'))).toBe(false)
   await ui.unmount()
 })

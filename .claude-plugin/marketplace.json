@@ -1,5 +1,5 @@
 {
-  "name": "agent-village",
+  "name": "agent-dimensions",
   "owner": { "name": "lookitstony" },
-  "plugins": [{ "name": "agent-village", "source": "./" }]
+  "plugins": [{ "name": "agent-dimensions", "source": "./" }]
 }

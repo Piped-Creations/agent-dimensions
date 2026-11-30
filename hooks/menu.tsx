@@ -6,7 +6,7 @@ import type { Settings, Tab } from './settings'
 import { GUIDE } from './stats'
 
 // The menu: one line of tabs under the cards, one open at a time. Settings is a row of pickers (the same settings
-// `/village …` sets); Published lists the artifacts of every session; Guide explains the cards.
+// `/warp …` sets); Published lists the artifacts of every session; Guide explains the cards.
 
 export type MenuCtx = {
   ui: Pick<Elements['terminal'], 'Box' | 'Text' | 'Button' | 'Select' | 'Markdown' | 'Link'>
@@ -52,7 +52,7 @@ export function menuBar($: EngineInterface, ctx: MenuCtx) {
     )
     rows.push(
       <Box key="settings" flexDirection="row" flexWrap="wrap" columnGap={2}>
-        <Select key="set:theme" label="🎨 Theme" options={ctx.themes.map(t => ({ value: t.key, label: t.title }))} value={ctx.theme} onSelect={async value => { await ctx.setTheme(value); redraw() }} />
+        <Select key="set:theme" label="🌀 Dimension" options={ctx.themes.map(t => ({ value: t.key, label: t.title }))} value={ctx.theme} onSelect={async value => { await ctx.setTheme(value); redraw() }} />
         {ctx.hasCards && <Select key="set:cards" label="🃏 Cards" options={[{ value: 'full', label: 'Full' }, { value: 'medium', label: 'Medium' }, { value: 'basic', label: 'Basic' }]} value={cfg.cards} onSelect={value => void set('cards', value)} />}
         {ctx.hasCards && <Select key="set:chat" label="💬 Chat" options={CHATS.map(c => ({ value: c }))} value={cfg.chat} onSelect={value => void set('chat', value)} />}
         <Select key="set:sound" label="🔊 Sound" options={[{ value: 'all', label: 'All' }, { value: 'minimal', label: 'Minimal' }, { value: 'off', label: 'Off' }]} value={cfg.sound} onSelect={async value => {

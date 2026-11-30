@@ -6,11 +6,11 @@ import type { Walker } from './town'
 import { drawBeach } from './beach'
 
 const PANE = {
-  plugin: 'agent-village',
+  plugin: 'agent-dimensions',
   component: 'Pane',
-  requestId: 'agent-village',
+  requestId: 'agent-dimensions',
   props: {
-    title: 'Agent Village',
+    title: 'Agent Dimensions',
     isFocused: false,
     bodyColumns: 60,
     placement: 'dock',

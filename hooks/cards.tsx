@@ -4,10 +4,10 @@ import type { House, Villager } from '../types'
 import { actionRow } from './actions'
 import type { Action } from './actions'
 import { COL_PX, ROW_PX } from './layout'
-import { hash } from './rts'
+import { cut, esc, hash } from './rts'
 import type { Sprite } from './rts'
 import type { RtsTheme } from './rts-themes'
-import { FOOT, sheetSvg, spot } from './sheet'
+import { FAINT, FOOT, GOLD, sheetSvg, spot } from './sheet'
 import { POTION_HP, sessionHp, span } from './stats'
 
 // The session cards under (or beside) the map. Each is a character sheet drawn as one picture (sheet.ts):
@@ -18,10 +18,16 @@ export const CARD = 36
 const HELPER = CARD / 2 // two helper cards span exactly one main card
 // Drawn in a frame, so hovering a part of the card shows its note. Off, the card is a plain image.
 const HOVER = true
-// A session's published artifacts on its card: one icon for them all, each a link that opens it (a picture
-// inside a link is not drawn by the desktop, so the icon is bare).
+// A session's published artifacts on its card: each a slot like the loot's, with a link over it that opens it
+// (a picture inside a link is not drawn by the desktop).
 const ARTIFACT = '🏺'
 const ARTIFACTS = 5
+const BLANK = '⠀'.repeat(3) // blank glyphs, not spaces: they keep the link's width
+const SLOT_H = 20
+const EDGE = 14 // px down the slot where its lower edge, drawn over the link's underline, begins
+/** An artifact's slot from `y` px down to its foot. */
+const slotArt = (y: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="${SLOT_H - y}" viewBox="0 ${y} 22 ${SLOT_H - y}" font-family="Segoe UI, system-ui, sans-serif"><rect y="${y}" width="22" height="${SLOT_H - y}" fill="${FOOT}"/>`
+  + `<rect x=".5" y=".5" width="21" height="${SLOT_H - 1}" rx="5" fill="#ffffff0b" stroke="#ffffff22"/><text x="11" y="14.5" text-anchor="middle" font-size="12">${ARTIFACT}</text></svg>`
 /** About how many columns a label takes: an emoji takes two. */
 const wide = (text: string) => [...text].reduce((n, ch) => n + ((ch.codePointAt(0) ?? 0) > 0x2000 ? 2 : 1), 0)
 export const LEVEL_UP_MS = 90_000
@@ -101,7 +107,7 @@ async function offerPotion($: EngineInterface) {
 }
 
 export type CardCtx = {
-  ui: Pick<Elements['desktop'], 'Box' | 'Text' | 'Button' | 'Input' | 'Svg' | 'Markdown'>
+  ui: Pick<Elements['desktop'], 'Box' | 'Text' | 'Button' | 'Input' | 'Svg' | 'Markdown' | 'Link'>
   rts: RtsTheme
   sprite: Sprite
   /** Full character sheets; medium ones, each opening to its full sheet; or basic ones: name, agents and chat only. */
@@ -122,7 +128,7 @@ export async function partyCard($: EngineInterface, ctx: CardCtx, home: House) {
   // A medium card opens to its full sheet, one at a time.
   const open = ctx.size === 'medium' && expanded === home.id
   const medium = ctx.size === 'medium' && !open
-  const { Box, Text, Input, Svg, Markdown } = ctx.ui
+  const { Box, Text, Input, Svg, Link } = ctx.ui
   const color = ctx.sprite.colors[hash(home.id) % ctx.sprite.colors.length]!
   const own = home.id === ctx.ownId
   const st = home.stats
@@ -180,14 +186,31 @@ export async function partyCard($: EngineInterface, ctx: CardCtx, home: House) {
   // and a cap under it draws the rounded bottom, so the card closes around its last line.
   const lit = ctx.flash === home.id
   const ink = `stroke="${lit ? '#ffffff' : color}" stroke-opacity="${lit ? '.95' : '.75'}"${lit ? ' stroke-width="2"' : ''}`
-  // The session's newest artifacts, at the left of the actions' line: each a small slot holding a link that opens it
-  // (a link's title is its note on hover: what it is, who published it, when). As many as fit beside the actions, so the line stays one row.
+  // The session's newest artifacts, at the left of the actions' line: each an icon that links to it (a Link, as a
+  // Markdown link to an artifact gets an icon of the desktop's own), with its note on hover over the line above:
+  // what it is, who published it, when. As many as fit beside the actions, so the line stays one row.
   const room = CARD - 2 - (actions.length === 0 ? 0 : 1 + actions.reduce((n, act) => n + wide(act.label) + 3, -3))
   const slots = basic ? [] : (home.artifacts ?? []).slice(0, Math.max(0, Math.min(ARTIFACTS, Math.floor((room + 1) / 3))))
-  const slotLink = (art: NonNullable<House['artifacts']>[number]) => {
+  const slot = (art: NonNullable<House['artifacts']>[number], i: number) => {
     const by = art.by === MAIN ? 'Claude' : home.villagers.find(one => one.id === art.by)?.label || 'a helper'
-    const title = `${art.title} · published by ${by} ${span(now - art.at)} ago`.replace(/"/g, "'").replace(/[\\\n\r]+/g, ' ')
-    return `[${ARTIFACT}](${art.url.replace(/[\s()<>"]/g, encodeURIComponent)} "${title}")`
+    const title = art.title.replace(/\s+/g, ' ')
+    const age = `${cut(by, 12)} · ${span(now - art.at)} ago`
+    const top = slotArt(0)
+    const noteW = Math.round((CARD - 3) * COL_PX)
+    const note = `<svg xmlns="http://www.w3.org/2000/svg" width="${noteW}" height="22" viewBox="0 0 ${noteW} 22" font-family="Segoe UI, system-ui, sans-serif"><rect x=".5" y=".5" width="${noteW - 1}" height="21" rx="7" fill="#0b0f17" stroke="${GOLD}"/>`
+      + `<text x="9" y="15" font-size="11.5" font-weight="700" fill="#e7c979">${esc(cut(title, Math.max(8, Math.floor((noteW - 30 - age.length * 5.2) / 6.5))))}</text><text x="${noteW - 9}" y="15" text-anchor="end" font-size="10" fill="${FAINT}">${esc(age)}</text></svg>`
+    // The link's own text is blank, as the desktop underlines it: the slot is a picture under it, and the
+    // slot's lower edge again over it, where the underline would show.
+    return (
+      <Box key={`art:${home.id}:${i}`} width={3} height={1}>
+        <Box position="absolute" top={0} left={0}><Svg source={top} width={22} height={SLOT_H} alt={`Artifact: ${title}`} /></Box>
+        <Box position="relative"><Link href={art.url} label={BLANK} /></Box>
+        <Box position="absolute" top={EDGE / ROW_PX} left={0}><Svg source={slotArt(EDGE)} width={22} height={SLOT_H - EDGE} alt="slot edge" /></Box>
+        <Box position="absolute" top={-1.1} left={-3 * i} display="none" hover={{ display: 'flex' }}>
+          <Svg source={note} width={noteW} height={22} alt={`${title}, ${age}`} />
+        </Box>
+      </Box>
+    )
   }
   const footRows = 1 + others.length + (actions.length > 0 || slots.length > 0 ? 1 : 0)
   const footH = footRows * ROW_PX
@@ -204,8 +227,8 @@ export async function partyCard($: EngineInterface, ctx: CardCtx, home: House) {
           {others.map(one => line(one, false))}
           {(actions.length > 0 || slots.length > 0) && (
             <Box flexDirection="row" justifyContent="space-between">
-              <Box flexDirection="row" columnGap={1}>
-                {slots.map((art, i) => <Markdown key={`art:${home.id}:${i}`} text={slotLink(art)} />)}
+              <Box flexDirection="row">
+                {slots.map(slot)}
               </Box>
               {actions.length > 0 && actionRow(ctx.ui, `acts:${home.id}`, actions)}
             </Box>

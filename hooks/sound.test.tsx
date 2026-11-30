@@ -2,12 +2,12 @@ import { expect, test } from 'claude-code/testing'
 
 import { audible, soundMode } from './settings'
 
-test("a finished turn plays the theme's done sound, and /village sound off silences it", async ($, on) => {
+test("a finished turn plays the theme's done sound, and /warp sound off silences it", async ($, on) => {
   const played: string[] = []
   let soundOn: boolean | string | undefined
   on('audio.play', (_, e) => { played.push(String((e as { clip?: { asset?: string } }).clip?.asset ?? JSON.stringify(e))); return { value: undefined } as never })
   on('state.get', (_, e) => ({ value: (e as { key?: string }).key === 'theme' ? { value: 'cats', version: 1 } : { value: undefined, version: 0 } }) as never)
-  on('store.get', (_, e) => ({ value: (e as { key?: string }).key === 'sound' ? soundOn : undefined }) as never)
+  on('store.get', (_, e) => ({ value: (e as { key?: string }).key === 'sound' ? soundOn : (e as { key?: string }).key === 'badges' ? ['owl'] : undefined }) as never)
   on('store.set', (_, e) => { if ((e as { key?: string }).key === 'sound') soundOn = (e as { value?: boolean | string }).value; return { value: undefined } as never })
   on('turn.complete', () => ({ text: '' }) as never)
   on('ui.toast', () => ({ value: undefined }) as never)
@@ -31,7 +31,7 @@ test('minimal sound keeps what needs the person: a turn done, an agent waiting',
   const played: string[] = []
   on('audio.play', (_, e) => { played.push(String((e as { clip?: { asset?: string } }).clip?.asset ?? JSON.stringify(e))); return { value: undefined } as never })
   on('state.get', (_, e) => ({ value: (e as { key?: string }).key === 'theme' ? { value: 'cats', version: 1 } : { value: undefined, version: 0 } }) as never)
-  on('store.get', (_, e) => ({ value: (e as { key?: string }).key === 'sound' ? 'minimal' : undefined }) as never)
+  on('store.get', (_, e) => ({ value: (e as { key?: string }).key === 'sound' ? 'minimal' : (e as { key?: string }).key === 'badges' ? ['owl'] : undefined }) as never)
   on('turn.complete', () => ({ text: '' }) as never)
   on('ui.toast', () => ({ value: undefined }) as never)
   await $.turn.complete({ answer: 'ok', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as never)

@@ -1,9 +1,10 @@
 import type { House, Villager } from '../types'
+import { bossFor } from './bosses'
 import { cut, esc, portrait, RING } from './rts'
 import type { Sprite } from './rts'
 import { ACTIVITY_OF } from './rts-themes'
 import type { RtsTheme } from './rts-themes'
-import { BADGES, bars, CLASSES, explain, hpColor, levelOf, LOW_HP, modelName, sessionHp, span } from './stats'
+import { BADGES, bars, CLASSES, explain, hpColor, levelOf, modelName, sessionHp, span } from './stats'
 
 // A session's card as one drawing: a character sheet with its helpers' small cards under it.
 // Nothing on it is pressed. Hovering a bar, the gold, a loot slot, a badge or the quests shows what it is
@@ -11,8 +12,8 @@ import { BADGES, bars, CLASSES, explain, hpColor, levelOf, LOW_HP, modelName, se
 
 const INK = '#eef0f4'
 const DIM = '#9aa4b4'
-const FAINT = '#7c8698'
-const GOLD = '#c9a85a'
+export const FAINT = '#7c8698'
+export const GOLD = '#c9a85a'
 const PAD = 12
 /** The card's color at its foot: the line the pane draws under a split card has it as its background. */
 export const FOOT = '#131924'
@@ -161,15 +162,15 @@ export function sheetSvg(a: SheetArgs) {
     // The boss: a failing test run, until the tests pass.
     const boss = home.boss
     if (boss) {
+      const look = bossFor(rts.key)
       const score = `×${boss.fails} · ${span(now - boss.since)}`
-      hot(8, y, w - 16, 22, `This test run has failed ${boss.fails} time${boss.fails === 1 ? '' : 's'} in a row. The boss falls when the tests pass, and drops loot.`, `👹 Boss: ${boss.cmd}`, span(now - boss.since))
-      band('#ff4d4d', `<text x="16" y="${y + 15}" font-size="11.5" fill="#ffd9d9"><tspan font-weight="700" fill="#ff6b6b">👹 Boss</tspan> ${x(cut(boss.cmd, 22))}</text>`
+      hot(8, y, w - 16, 22, `${cut(boss.cmd, 40)} has failed ${boss.fails} time${boss.fails === 1 ? '' : 's'} in a row. The boss falls when the tests pass, and drops loot.`, `${look.icon} Boss: ${look.name}`, span(now - boss.since))
+      band('#ff4d4d', `<text x="16" y="${y + 15}" font-size="11.5" fill="#ffd9d9"><tspan font-weight="700" fill="#ff6b6b">${look.icon} ${look.name}</tspan> ${x(cut(boss.cmd, Math.max(8, 26 - look.name.length)))}</text>`
         + `<text x="${w - 16}" y="${y + 15}" text-anchor="end" font-size="11" fill="#ff9c9c">${score}</text>`)
       said.push(`Boss ${boss.cmd} ${score}`)
     }
 
     // The bars: health is the context left, stamina and mana the usage limits left.
-    const hp = sessionHp(st)
     const tx = 104
     const tw = w - tx - 50
     // Focus drains while the main agent is idle, and holds while it is at work.
@@ -189,11 +190,10 @@ export function sheetSvg(a: SheetArgs) {
       said.push(`${BAR_NAME[b.key].toLowerCase()} ${left}%${b.tag ? ` ${b.tag}` : ''}`)
       y += 20
       if (b.key !== 'hp') continue
-      const under = a.compacting ? ['#4cd964', '🧪 Glug, glug… compacting the chat.']
-        : hp !== undefined && hp < LOW_HP ? ['#ff8a8a', '⚠ Low health. Claude compacts by itself at 0.'] : undefined
-      if (!under) continue
-      out.push(`<text x="32" y="${y + 6}" font-size="10.5" fill="${under[0]}">${under[1]}</text>`)
-      said.push(under[1]!)
+      if (!a.compacting) continue
+      const glug = '🧪 Glug, glug… compacting the chat.'
+      out.push(`<text x="32" y="${y + 6}" font-size="10.5" fill="#4cd964">${glug}</text>`)
+      said.push(glug)
       y += 16
     }
 

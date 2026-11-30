@@ -17,7 +17,7 @@ export const soundMode = (stored: unknown): SoundMode => (stored === false || st
 /** Whether a sound of this kind plays in this mode. */
 export const audible = (mode: SoundMode, kind: string) => mode === 'all' || (mode === 'minimal' && (kind === 'alert' || kind === 'done'))
 
-/** What the person can switch, from the menu's settings or with `/village <name> …`. Kept in the store, for every session. */
+/** What the person can switch, from the menu's settings or with `/warp <name> …`. Kept in the store, for every session. */
 export type Settings = {
   sound: SoundMode
   /** Full character-sheet cards; medium ones (the top, health, agents: the rest a press away); or basic ones: name, agents and chat only. */
