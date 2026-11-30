@@ -1,49 +1,28 @@
 <h1 align="center"><a href="https://agentdimensions.com"><img src="screenshots/banner.jpg" alt="Agent Dimensions, a Claude Code mod"></a></h1>
 
-<p align="center"><b><a href="https://agentdimensions.com">agentdimensions.com</a></b></p>
+<p align="center"><b><a href="https://agentdimensions.com">Website</a> · <a href="#install">Install</a> · <a href="#dimensions">Dimensions</a> · <a href="#cards">Cards</a> · <a href="#settings">Settings</a> · <a href="#privacy">Privacy</a></b></p>
 
-A Claude Code mod that turns your sessions into an RTS-style map. Every session and its agents walk around as characters, heading to the area for what they're doing: reading code, editing files, running commands, web and MCP, or planning. Idle agents wander.
+<p align="center">A Claude Code mod that turns your sessions into an RTS-style map. Every session and its agents walk around as characters, heading to the area for what they're doing: reading code, editing files, running commands, web and MCP, or planning. Idle agents wander.</p>
 
-![Neon City dimension](screenshots/neon.jpg)
+<table>
+<tr>
+<td width="33%" valign="top">🗺️ <b>Living map</b><br>Agents walk to the area for what they’re doing, and say it in a bubble.</td>
+<td width="33%" valign="top">🌀 <b>Portals</b><br>Agents step in and out of them, and so do you, between dimensions.</td>
+<td width="33%" valign="top">❗ <b>Needs you</b><br>An agent waiting on you is flagged, with a chime and a notification.</td>
+</tr>
+<tr>
+<td width="33%" valign="top">📜 <b>Character sheets</b><br>Level, health (context), focus (cache), usage left and estimated cost.</td>
+<td width="33%" valign="top">🐉 <b>Boss fights</b><br>A failing test run summons a boss. Passing tests slay it.</td>
+<td width="33%" valign="top">💎 <b>Loot and badges</b><br>Finished helpers drop their reports as loot. Eight badges to earn.</td>
+</tr>
+<tr>
+<td width="33%" valign="top">💬 <b>Chat built in</b><br>Read a session’s last line and reply from its card.</td>
+<td width="33%" valign="top">🧪 <b>Potions</b><br>Compact your own chat from its card when health runs low.</td>
+<td width="33%" valign="top">🌿 <b>Git at a glance</b><br>Saved, uncommitted, unpushed or in conflict, by color.</td>
+</tr>
+</table>
 
-## Agent cards
-
-Every session gets an RPG character sheet: level, health, focus, loot, badges, quests and even boss fights, with chat built in. [How to read a card](#cards).
-
-<img src="screenshots/cards.jpg" width="640" alt="A full card with a boss fight, loot, badges and quests, beside two medium cards: one leveling up, one waiting for you">
-
-## Dimensions
-
-Step through with `/portal <name>`, e.g. `/portal cats`. `/portal dimensions` lists them.
-
-| | |
-|---|---|
-| **Neon City** (`neon`)<br><img src="screenshots/neon.jpg" width="420"> | **Tribe** (`tribe`)<br><img src="screenshots/tribe.jpg" width="420"> |
-| **Dashboard** (`dashboard`)<br><img src="screenshots/dashboard.jpg" width="420"> | **Office** (`office`)<br><img src="screenshots/office.jpg" width="420"> |
-| **Cats** (`cats`)<br><img src="screenshots/cats.jpg" width="420"> | **Aliens** (`aliens`)<br><img src="screenshots/aliens.jpg" width="420"> |
-| **Space Station** (`space`)<br><img src="screenshots/space.jpg" width="420"> | **Trippy** (`trippy`)<br><img src="screenshots/trippy.jpg" width="420"> |
-| **Bytes** (`bytes`)<br><img src="screenshots/bytes.jpg" width="420"> | **Medieval** (`medieval`)<br><img src="screenshots/medieval.jpg" width="420"> |
-| **Reef** (`reef`)<br><img src="screenshots/reef.jpg" width="420"> | **Pirates** (`pirates`)<br><img src="screenshots/pirates.jpg" width="420"> |
-
-## Where it works
-
-| Where | What you get |
-|---|---|
-| Claude Code desktop app (Code tab) | The full map, in every dimension above |
-| Claude Code in a terminal | A board of panels for each dimension (see below) |
-| VS Code extension, mobile, claude.ai | Nothing: they don't show mod panes |
-
-## Terminal mode
-
-In a terminal, the map opens only when you run `/portal` (on the desktop it opens by itself). Your terminal sessions show on the desktop's map either way. Each dimension draws as a board with one panel per area. Agents show in their session's color: busy ones spin, resting ones show `zz`, and any agent waiting on you (a permission prompt or a question) is flagged in amber at the top.
-
-<img src="screenshots/terminal.png" width="640" alt="Terminal mode: the Medieval dimension as six panels">
-
-The terminal also has two pixel towns of its own: **Cozy Town** (`town`) and **Crab Beach** (`beach`). Desktop and terminal each remember their own dimension and only list the dimensions they can draw.
-
-On the desktop map, an agent waiting on you gets an amber "!" over its head.
-
-## Install it with your agent
+## Install
 
 Paste this into Claude Code:
 
@@ -51,18 +30,8 @@ Paste this into Claude Code:
 Install the Claude Code mod at https://github.com/Piped-Creations/agent-dimensions by following the "For agents" section of its README.
 ```
 
-### For agents
-
-1. Run this in a shell:
-
-   ```
-   claude plugin install agent-dimensions --marketplace Piped-Creations/agent-dimensions
-   ```
-
-2. If it reports `Successfully installed plugin: agent-dimensions`, tell the user it's installed and loads in sessions started from now on. In a new session, `/portal` opens the map.
-3. If it fails, show the user the error. Don't retry with different flags.
-
-## Install it yourself
+<details>
+<summary><b>Install it yourself</b></summary>
 
 At the prompt of a terminal Claude Code session:
 
@@ -80,7 +49,52 @@ claude plugin install agent-dimensions --marketplace Piped-Creations/agent-dimen
 
 In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `Piped-Creations/agent-dimensions`, then **Add plugin**.
 
+</details>
+
+### For agents
+
+1. Run this in a shell:
+
+   ```
+   claude plugin install agent-dimensions --marketplace Piped-Creations/agent-dimensions
+   ```
+
+2. If it reports `Successfully installed plugin: agent-dimensions`, tell the user it's installed and loads in sessions started from now on. In a new session, `/portal` opens the map.
+3. If it fails, show the user the error. Don't retry with different flags.
+
+## Dimensions
+
+Twelve of them. Click a picture to see it full size, cards and all.
+
+<table>
+<tr>
+<td align="center" width="33%"><a href="screenshots/neon.jpg"><img src="screenshots/maps/neon.jpg" alt="The Neon City map"></a><br><b>Neon City</b><br><code>/portal neon</code></td>
+<td align="center" width="33%"><a href="screenshots/tribe.jpg"><img src="screenshots/maps/tribe.jpg" alt="The Tribe map"></a><br><b>Tribe</b><br><code>/portal tribe</code></td>
+<td align="center" width="33%"><a href="screenshots/cats.jpg"><img src="screenshots/maps/cats.jpg" alt="The Cats map"></a><br><b>Cats</b><br><code>/portal cats</code></td>
+</tr>
+<tr>
+<td align="center" width="33%"><a href="screenshots/space.jpg"><img src="screenshots/maps/space.jpg" alt="The Space Station map"></a><br><b>Space Station</b><br><code>/portal space</code></td>
+<td align="center" width="33%"><a href="screenshots/pirates.jpg"><img src="screenshots/maps/pirates.jpg" alt="The Pirates map"></a><br><b>Pirates</b><br><code>/portal pirates</code></td>
+<td align="center" width="33%"><a href="screenshots/reef.jpg"><img src="screenshots/maps/reef.jpg" alt="The Reef map"></a><br><b>Reef</b><br><code>/portal reef</code></td>
+</tr>
+<tr>
+<td align="center" width="33%"><a href="screenshots/medieval.jpg"><img src="screenshots/maps/medieval.jpg" alt="The Medieval map"></a><br><b>Medieval</b><br><code>/portal medieval</code></td>
+<td align="center" width="33%"><a href="screenshots/aliens.jpg"><img src="screenshots/maps/aliens.jpg" alt="The Aliens map"></a><br><b>Aliens</b><br><code>/portal aliens</code></td>
+<td align="center" width="33%"><a href="screenshots/trippy.jpg"><img src="screenshots/maps/trippy.jpg" alt="The Trippy map"></a><br><b>Trippy</b><br><code>/portal trippy</code></td>
+</tr>
+<tr>
+<td align="center" width="33%"><a href="screenshots/bytes.jpg"><img src="screenshots/maps/bytes.jpg" alt="The Bytes map"></a><br><b>Bytes</b><br><code>/portal bytes</code></td>
+<td align="center" width="33%"><a href="screenshots/office.jpg"><img src="screenshots/maps/office.jpg" alt="The Office map"></a><br><b>Office</b><br><code>/portal office</code></td>
+<td align="center" width="33%"><a href="screenshots/dashboard.jpg"><img src="screenshots/maps/dashboard.jpg" alt="The Dashboard map"></a><br><b>Dashboard</b><br><code>/portal dashboard</code></td>
+</tr>
+</table>
+
 ## Cards
+
+<img src="screenshots/cards.jpg" width="640" alt="A full card with a boss fight, loot, badges and quests, beside two medium cards: one leveling up, one waiting for you">
+
+<details>
+<summary><b>How to read a card</b></summary>
 
 Each session gets a character sheet under the map. Hover anything on it to see what it means.
 
@@ -98,7 +112,10 @@ Along the bottom of each card:
 - **Git:** the branch icon at the left of a full or medium card's last line, before its artifacts. Green when all is saved, amber with files not committed, blue with commits not pushed, red with conflicts. Hover it for the branch, worktree, folder, what isn't committed or pushed, and the last commit.
 - **🏺 Artifacts:** your session's five newest published artifacts. Click one to open it.
 
-## Game bits
+</details>
+
+<details>
+<summary><b>Loot, bosses, quests and badges</b></summary>
 
 - **Speech bubbles:** agents say what they're doing ("Editing rts.ts", "Googling …").
 - **Helpers:** subagents get small dashed cards in their main agent's color, with a class like [Scout], [Strategist] or [Adventurer].
@@ -110,7 +127,35 @@ Along the bottom of each card:
 - **Published artifacts:** a newly published artifact puts a blue picture bubble over its agent for about a minute. The **🖼️ Published** tab, under the cards and under the terminal board, links to the six newest across all your sessions.
 - **Sounds:** each dimension has its own chimes for *waiting for you*, *level up*, *done* and *loot*.
 
+</details>
+
+## Where it works
+
+| Where | What you get |
+|---|---|
+| Claude Code desktop app (Code tab) | The full map, in every dimension above |
+| Claude Code in a terminal | A board of panels for each dimension (see below) |
+| VS Code extension, mobile, claude.ai | Nothing: they don't show mod panes |
+
+<details>
+<summary><b>Terminal mode</b></summary>
+
+In a terminal, the map opens only when you run `/portal` (on the desktop it opens by itself). Your terminal sessions show on the desktop's map either way. Each dimension draws as a board with one panel per area. Agents show in their session's color: busy ones spin, resting ones show `zz`, and any agent waiting on you (a permission prompt or a question) is flagged in amber at the top.
+
+<img src="screenshots/terminal.png" width="640" alt="Terminal mode: the Medieval dimension as six panels">
+
+The terminal also has two pixel towns of its own: **Cozy Town** (`town`) and **Crab Beach** (`beach`). Desktop and terminal each remember their own dimension and only list the dimensions they can draw.
+
+On the desktop map, an agent waiting on you gets an amber "!" over its head.
+
+</details>
+
 ## Settings
+
+`/portal` opens the map. The rest are in **⚙ Settings** under the cards, or as commands.
+
+<details>
+<summary><b>All commands</b></summary>
 
 Under the cards are three tabs, one open at a time: **⚙ Settings** (dimension, cards, chat, sound, notifications, layout, key, portal), **🖼️ Published** and **❓ Guide**. The same settings work as commands:
 
@@ -128,9 +173,14 @@ Under the cards are three tabs, one open at a time: **⚙ Settings** (dimension,
 | `/portal menu on\|off` | Unfold or fold the settings |
 | `/portal chat auto\|chatty\|normal\|quiet\|off` | How much agents say in bubbles (auto talks less in a crowd) |
 
+</details>
+
 ## Privacy
 
-The mod makes no network requests of its own and collects no analytics. What it does on your computer:
+The mod makes no network requests of its own and collects no analytics.
+
+<details>
+<summary><b>What it does on your computer</b></summary>
 
 - **Reads** Claude Code's session files under `~/.claude/projects`, to find open sessions and count the tokens that give XP; a session's latest messages, for its bubbles and chat; and the start of a page you publish as an artifact, for its title.
 - **Runs** `git` (read-only: status, last commit) in the folder a session works in. On Windows it also runs PowerShell, to see which Claude sessions are open (from their command lines) and to play sounds.
@@ -138,6 +188,8 @@ The mod makes no network requests of its own and collects no analytics. What it 
 - **Sends** a message to a session only when you send one from a card's chat, which uses tokens like any other prompt. A potion compacts the session only after you confirm.
 
 Claude Code itself talks to Anthropic as usual. The map and cards show folder names and branches, so check before you share a screenshot.
+
+</details>
 
 ## License
 
