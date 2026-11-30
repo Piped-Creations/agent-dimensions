@@ -46,7 +46,7 @@ On the desktop map, an agent waiting on you gets an amber "!" over its head.
 Paste this into Claude Code:
 
 ```
-Install the Claude Code mod at https://github.com/lookitstony/agent-dimensions by following the "For agents" section of its README.
+Install the Claude Code mod at https://github.com/Piped-Creations/agent-dimensions by following the "For agents" section of its README.
 ```
 
 ### For agents
@@ -54,7 +54,7 @@ Install the Claude Code mod at https://github.com/lookitstony/agent-dimensions b
 1. Run this in a shell:
 
    ```
-   claude plugin install agent-dimensions --marketplace lookitstony/agent-dimensions
+   claude plugin install agent-dimensions --marketplace Piped-Creations/agent-dimensions
    ```
 
 2. If it reports `Installed agent-dimensions`, tell the user it's installed and loads in sessions started from now on. In a new session, `/warp` opens the map.
@@ -65,7 +65,7 @@ Install the Claude Code mod at https://github.com/lookitstony/agent-dimensions b
 At the prompt of a terminal Claude Code session:
 
 ```
-/plugin install agent-dimensions --marketplace lookitstony/agent-dimensions
+/plugin install agent-dimensions --marketplace Piped-Creations/agent-dimensions
 ```
 
 Answer `y` to add the marketplace, then press Enter for the user scope.
@@ -73,10 +73,10 @@ Answer `y` to add the marketplace, then press Enter for the user scope.
 From a shell:
 
 ```
-claude plugin install agent-dimensions --marketplace lookitstony/agent-dimensions
+claude plugin install agent-dimensions --marketplace Piped-Creations/agent-dimensions
 ```
 
-In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `lookitstony/agent-dimensions`, then **Add plugin**.
+In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `Piped-Creations/agent-dimensions`, then **Add plugin**.
 
 ## Cards
 
@@ -109,7 +109,7 @@ Along the bottom of each card:
 
 ## Settings
 
-Under the cards are three tabs, one open at a time: **⚙ Settings** (dimension, cards, chat, sound, key, fit), **🖼️ Published** and **❓ Guide**. The same settings work as commands:
+Under the cards are three tabs, one open at a time: **⚙ Settings** (dimension, cards, chat, sound, layout, key), **🖼️ Published** and **❓ Guide**. The same settings work as commands:
 
 | Command | What it does |
 |---|---|
@@ -119,6 +119,7 @@ Under the cards are three tabs, one open at a time: **⚙ Settings** (dimension,
 | `/warp key on\|off` | Show or hide the key |
 | `/warp cards full\|medium\|basic` | Full sheets, medium cards, or basic ones |
 | `/warp sound all\|minimal\|off` | Every sound, only the ones that need you (waiting, done), or none |
+| `/warp layout auto\|side\|stacked\|map\|agents` | On the desktop: as suits the pane (a full-width map with the cards under it in a tall pane, whatever fits best in a wide one), cards beside the map, cards under a full-width map, the map alone, or the agents alone. Tall and wide panes each keep their own layout, so a portrait and a landscape screen can differ |
 | `/warp menu on\|off` | Unfold or fold the settings |
 | `/warp chat auto\|chatty\|normal\|quiet\|off` | How much agents say in bubbles (auto talks less in a crowd) |
 

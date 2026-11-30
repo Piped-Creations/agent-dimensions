@@ -7,7 +7,7 @@ import { paneLayout } from './layout'
 import { bossFor } from './bosses'
 import { RTS_THEMES } from './rts-themes'
 import { spriteFor } from './sprites'
-import { bars, cacheHit, cacheTtl, explain, fight, focusOf, hpOf, levelOf, testRun, xpOf } from './stats'
+import { bars, cacheHit, cacheTtl, className, explain, fight, focusOf, hpOf, levelOf, reportText, testRun, xpOf } from './stats'
 
 const PANE = { plugin: 'agent-dimensions', component: 'Pane', requestId: 'agent-dimensions', surface: 'desktop',
   props: { title: 'Agent Dimensions', isFocused: false, bodyColumns: 120, placement: 'dock', scroll: { offset: 0, bodyRows: 50 }, view: {} } } as const
@@ -132,8 +132,6 @@ test('the menu is a line of tabs, one open at a time: settings are pickers that 
   expect(store.chat).toBe('chatty')
   await ui.select({ key: 'set:key', value: 'off' })
   expect(store.key).toBe(false)
-  await ui.select({ key: 'set:fit', value: 'off' })
-  expect(store.fit).toBe(false)
 
   // The desktop offers the maps only.
   const offered = ((await ui.find({ type: 'Select', key: 'set:theme' }))?.props.options as { value: string }[]).map(o => o.value)
@@ -161,6 +159,49 @@ test('the menu is a line of tabs, one open at a time: settings are pickers that 
   await ui.unmount()
 })
 
+test('the layout setting shows the map alone, the cards alone, or both, and each shape of pane keeps its own', async ($, on) => {
+  const { store } = seed(on, [house('own', { usd: 1 }), house('other', {})], { cards: 'full', fit: false, menu: 'settings' })
+  const tall = { ...PANE, props: { ...PANE.props, bodyColumns: 100, scroll: { offset: 0, bodyRows: 90 } } }
+  let ui = await $.ui.mount(tall)
+  const map = async () => (await ui.findAll({ type: 'Svg' })).find(s => String(s.props.alt).startsWith('Medieval:'))?.props.width
+  const run = async (args: string) => ((await $.command.run({ command: 'warp', args } as never)) as { text?: string }).text
+  // A tall pane: the map as wide as the pane, the cards under it. Fit, a setting from before the layouts, is not read.
+  expect([await map(), (await card(ui, 'own')) !== '']).toEqual([780, true])
+  // So in one only a little taller than wide too, where the cards are then a scroll away.
+  await ui.unmount()
+  ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 100, scroll: { offset: 0, bodyRows: 40 } } })
+  expect(await map()).toBe(780)
+  await ui.unmount()
+  ui = await $.ui.mount(tall)
+  expect(await ui.find({ type: 'Select', key: 'set:fit' })).toBeUndefined()
+  expect(await run('layout map')).toBe('Layout map, for tall panes.')
+  expect([await map(), (await card(ui, 'own')) !== '']).toEqual([780, false])
+  expect(await run('layout agents')).toBe('Layout agents, for tall panes.')
+  expect([await map(), (await card(ui, 'own')) !== '']).toEqual([undefined, true])
+  // The settings stay in reach in every one.
+  for (const mode of ['auto', 'side', 'stacked', 'map', 'agents']) {
+    await run(`layout ${mode}`)
+    expect(await ui.find({ type: 'Markdown', key: 'menu' })).toBeDefined()
+    expect((await ui.find({ type: 'Select', key: 'set:layout' }))?.props.value).toBe(mode)
+  }
+  expect(await run('layout sideways')).toMatch(/^Layout: \/warp layout auto\|side/)
+  await ui.unmount()
+
+  // A wide pane has a layout of its own: what the tall one shows is left as it was.
+  ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 200, scroll: { offset: 0, bodyRows: 40 } } })
+  expect((await ui.find({ type: 'Select', key: 'set:layout' }))?.props.value).toBe('auto')
+  expect([(await map()) !== undefined, (await card(ui, 'own')) !== '']).toEqual([true, true])
+  // The map alone fits the pane's height, in its middle, and still says who is waiting for the person.
+  await ui.select({ key: 'set:layout', value: 'map' })
+  expect(store).toMatchObject({ layout: 'agents', layoutWide: 'map' })
+  expect(await map()).toBe(Math.floor(38 * 20.5 * (1376 / 768)))
+  expect((await ui.find({ type: 'Box', key: 'map' }))?.props.justifyContent).toBe('center')
+  // Cards under: the map as wide as the pane, however tall that makes it; the pane scrolls.
+  await ui.select({ key: 'set:layout', value: 'stacked' })
+  expect([await map(), (await card(ui, 'own')) !== '']).toEqual([1560, true])
+  await ui.unmount()
+})
+
 test('the published tab says so when nothing is published', async ($, on) => {
   seed(on, [house('own', { usd: 1 })], { menu: 'published' })
   const ui = await $.ui.mount(PANE)
@@ -180,7 +221,9 @@ test('in a terminal the menu is buttons, and the pixel towns are themes there al
   expect(await ui.find({ type: 'Select', key: 'set:sound' })).toBeDefined()
   // Every map theme and the two pixel towns; picking one leaves the desktop's map as it was.
   const offered = ((await ui.find({ type: 'Select', key: 'set:theme' }))?.props.options as { value: string }[]).map(o => o.value)
-  expect(offered).toEqual([...RTS_THEMES.map(t => t.key), 'town', 'beach'])
+  // Neon City first, then the others in their own order.
+  const maps = ['neon', ...RTS_THEMES.map(t => t.key).filter(k => k !== 'neon')]
+  expect(offered).toEqual([...maps, 'town', 'beach'])
   await ui.select({ key: 'set:theme', value: 'beach' })
   expect(termTheme()).toBe('beach')
   expect(store.termTheme).toBe('beach')
@@ -190,9 +233,9 @@ test('in a terminal the menu is buttons, and the pixel towns are themes there al
   expect(await ui.find({ type: 'Raster' })).toBeDefined()
   // `/warp <dimension>` offers and sets the same ones, for the terminal alone.
   const run = async (args: string) => ((await $.command.run({ command: 'warp', args } as never)) as { text?: string }).text
-  expect(await run('village')).toMatch(/^No dimension called village. Dimensions: .*pirates, neon, town, beach$/)
+  expect(await run('village')).toMatch(/^No dimension called village. Dimensions: neon, dashboard, .*pirates, town, beach$/)
   const list = await run('dimensions')
-  for (const key of [...RTS_THEMES.map(t => t.key), 'town', 'beach']) expect(list).toMatch(new RegExp(`^  ${key} `, 'm'))
+  expect(list?.split(/\n/).slice(1).map(l => l.trim().split(' ')[0])).toEqual([...maps, 'town', 'beach'])
   expect(await run('dashboard')).toBe('Warped to Dashboard.')
   expect(termTheme()).toBe('dashboard')
   expect(theme()).toBe('medieval')
@@ -203,7 +246,7 @@ test('the desktop does not take the terminal\'s pixel towns', async ($, on) => {
   const { theme } = seed(on, [house('own', { usd: 1 })])
   const ui = await $.ui.mount(PANE)
   const run = async (args: string) => ((await $.command.run({ command: 'warp', args } as never)) as { text?: string }).text
-  expect(await run('town')).toMatch(/^No dimension called town. Dimensions: dashboard, .*neon$/)
+  expect(await run('town')).toMatch(/^No dimension called town. Dimensions: neon, dashboard, .*pirates$/)
   expect(await run('dimensions')).not.toMatch(/town/)
   expect(theme()).toBe('medieval')
   await ui.unmount()
@@ -237,6 +280,8 @@ test('only a test run at the start of a command is a fight', () => {
   expect(testRun('npm test')).toBe('npm test')
   expect(testRun('cd app && CI=1 npx vitest run | tail -5')).toBe('npx vitest run')
   expect(testRun('claude plugin test .')).toBe('claude plugin test .')
+  expect(testRun('claude plugin test . 2>&1 | tail -4')).toBe('claude plugin test .')
+  expect(testRun('npm test > out.txt')).toBe('npm test')
   expect(testRun('grep -rn "vitest" src')).toBeUndefined()
   expect(testRun('cat jest.config.js')).toBeUndefined()
   expect(testRun('npm run testimonials')).toBeUndefined()
@@ -278,8 +323,39 @@ test('a failing test run summons a boss; passing tests slay it for loot and a ba
   await settle()
   expect(report?.boss).toBeUndefined()
   expect(report?.loot?.[0]).toMatchObject({ icon: '👹', name: 'Boss defeated' })
-  expect(report?.loot?.[0]?.text).toMatch(/after 2 failing runs/)
+  // Said as a person would, with the command after it and not in its place.
+  expect(report?.loot?.[0]?.text).toBe('The tests pass again, after 2 failing runs. Ran: claude plugin test .')
   expect(store.badges).toEqual(['slayer'])
+})
+
+test('loot says what a helper found, not its report title', () => {
+  expect(reportText('# Review\n\nCode Review Summary: TRI-1 (uncommitted)\n\n| a | b |\n|---|---|\n\nFound **two bugs** in `stats.ts`. Both are fixed. A third thing.')).toBe('Found two bugs in stats.ts. Both are fixed.')
+  expect(reportText('Report on the docs (read 2026-11-29).\n\nThe answer is yes.')).toBe('The answer is yes.')
+  expect(reportText('Page read: https://code.claude.com/docs/en/commands (HTTP 200). The fallback was not needed.\n\nNone of these is a built-in command.')).toBe('None of these is a built-in command.')
+  expect(reportText('Here is what I found:\n- See [the docs](https://a.example/x) for my_var. It works.')).toBe('See the docs for my_var. It works.')
+  // A short finding counts; a line that only points on does not.
+  expect(reportText(`## Review
+
+Here is the report.
+
+No issues found.
+
+### Details
+I read the whole diff.`)).toBe('No issues found.')
+  // A sentence ends at a full stop after a word: not at the dot in a command, a file name or a version.
+  expect(reportText('All 12 are redrawn; claude plugin test . gives 27 pass, and tsc -p . reports v1.2 clean in a.ts. Nothing is committed. More.'))
+    .toBe('All 12 are redrawn; claude plugin test . gives 27 pass, and tsc -p . reports v1.2 clean in a.ts. Nothing is committed.')
+  expect(reportText('Wrote __init__.py for the package. It imports.')).toBe('Wrote __init__.py for the package. It imports.')
+  // With nothing but headings, the first of them.
+  expect(reportText(`# All good
+
+## Nothing to fix`)).toBe('All good')
+  expect(reportText('All done')).toBe('All done')
+  expect(reportText('')).toBe('Finished, with nothing to report.')
+  expect(reportText('word '.repeat(90) + 'end.').length).toBeLessThan(201)
+  expect(className('Explore')).toBe('Scout')
+  expect(className('codex:code-reviewer')).toBe('Code reviewer')
+  expect(className('')).toBe('Helper')
 })
 
 test("the Task tools' to-do list is the quest log", async ($, on) => {
@@ -351,7 +427,7 @@ test('the boss on a card shows how long it has stood', async ($, on) => {
 })
 
 test('the map and the cards share the pane at any size', async ($, on) => {
-  const at = (cols: number, rows: number, n: number, top = 0) => paneLayout({ cols, rows, cards: Array.from({ length: n }, () => 15), cardCols: 36, ratio: 1376 / 768, fit: true, top })
+  const at = (cols: number, rows: number, n: number, top = 0) => paneLayout({ cols, rows, cards: Array.from({ length: n }, () => 15), cardCols: 36, ratio: 1376 / 768, top })
   // Narrow: the map as wide as the pane, the cards in a grid under it.
   expect(at(70, 48, 6)).toMatchObject({ mode: 'under', mapW: 546, perRow: 1 })
   // Wide and short: cards in columns beside a map as tall as the pane, paged when they do not all fit.
@@ -362,8 +438,15 @@ test('the map and the cards share the pane at any size', async ($, on) => {
   expect(at(240, 33, 6, 5)).toMatchObject({ above: 4, below: 0, prev: 0, columns: [[4, 5]] })
   // A map held short by the pane's width has a row of cards under it too, so all five show.
   expect(at(160, 43, 5)).toMatchObject({ mode: 'side', paged: false, columns: [[0, 1]], beneath: [2, 3, 4] })
-  // Fit off: full width, and the pane scrolls.
-  expect(paneLayout({ cols: 160, rows: 43, cards: [15], cardCols: 36, ratio: 1376 / 768, fit: false, top: 0 })).toMatchObject({ mode: 'under', mapW: 1248 })
+  // A layout picked by hand. Beside the map where the pane has room for that: else as fits best.
+  const picked = (cols: number, rows: number, pick: 'side' | 'under') => paneLayout({ cols, rows, cards: [15, 15], cardCols: 36, ratio: 1376 / 768, top: 0, rest: [15, 15], pick })
+  expect(picked(120, 60, 'side').mode).toBe('side')
+  expect(picked(60, 48, 'side')).toEqual(at(60, 48, 2))
+  // Under: the map as wide as the pane whatever its height, and the pane scrolls.
+  expect(picked(240, 33, 'under')).toMatchObject({ mode: 'under', mapW: 1872 })
+  expect(picked(60, 48, 'under')).toMatchObject({ mode: 'under', mapW: 468 })
+  // A tall pane is as wide a map with the cards under it already: picking that changes nothing there.
+  for (const [cols, rows] of [[60, 80], [90, 100], [130, 110], [100, 60]] as const) for (const n of [1, 3, 8]) expect(at(cols, rows, n).mapW).toBe(Math.round(cols * 7.8))
 
   // In the pane: the pager's links turn the cards beside the map.
   seed(on, [...'abcdefghijkl'].map(id => house(id, { ctxUsed: 10, usd: 1 })))

@@ -11,6 +11,13 @@ export type Tab = (typeof TABS)[number]
 export const SOUNDS = ['all', 'minimal', 'off'] as const
 export type SoundMode = (typeof SOUNDS)[number]
 
+/**
+ * What the desktop pane shows, and where: as fits its size best, the cards beside the map, the cards under a map as
+ * wide as the pane, the map alone, or the cards alone.
+ */
+export const LAYOUTS = ['auto', 'side', 'stacked', 'map', 'agents'] as const
+export type LayoutMode = (typeof LAYOUTS)[number]
+
 /** The sound setting as stored: `false` and `true` are from before there were three. */
 export const soundMode = (stored: unknown): SoundMode => (stored === false || stored === 'off' ? 'off' : stored === 'minimal' ? 'minimal' : 'all')
 
@@ -26,8 +33,12 @@ export type Settings = {
   chat: Chat
   /** The key over the map. */
   key: boolean
-  /** The whole picture (map, cards, key) fits the pane's height; off, full width and scroll. */
-  fit: boolean
+  /**
+   * What the desktop pane shows, and where: one pick for panes taller than wide and one for wide ones, so a
+   * portrait screen and a landscape one each keep their own.
+   */
+  layout: LayoutMode
+  layoutWide: LayoutMode
   /** Draw the map in a frame so it animates (it may not size to the pane). */
   animate: boolean
   /** The menu's open tab, if any. */
@@ -36,15 +47,16 @@ export type Settings = {
 
 /** Every setting, read together. Not cached: the store is shared, and another session may have changed one. */
 export async function readSettings($: EngineInterface): Promise<Settings> {
-  const [sound, cards, chat, key, fit, animate, menu] = await Promise.all(
-    ['sound', 'cards', 'chat', 'key', 'fit', 'animate', 'menu'].map(k => $.store.get(k).catch(() => undefined)),
+  const [sound, cards, chat, key, layout, layoutWide, animate, menu] = await Promise.all(
+    ['sound', 'cards', 'chat', 'key', 'layout', 'layoutWide', 'animate', 'menu'].map(k => $.store.get(k).catch(() => undefined)),
   )
   return {
     sound: soundMode(sound),
     cards: cards === 'basic' || cards === 'full' ? cards : 'medium',
     chat: CHATS.includes(chat as Chat) ? (chat as Chat) : 'auto',
     key: key !== false,
-    fit: fit !== false,
+    layout: LAYOUTS.includes(layout as LayoutMode) ? (layout as LayoutMode) : 'auto',
+    layoutWide: LAYOUTS.includes(layoutWide as LayoutMode) ? (layoutWide as LayoutMode) : 'auto',
     animate: animate === true,
     // `true` is from before the menu had tabs: its settings were unfolded.
     menu: menu === true ? 'settings' : TABS.includes(menu as Tab) ? (menu as Tab) : undefined,

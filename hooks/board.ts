@@ -2,7 +2,7 @@ import type { House } from '../types'
 import { bossFor } from './bosses'
 import { ACTIVITY_OF, WHAT } from './rts-themes'
 import type { Activity, RtsTheme } from './rts-themes'
-import { hash, RING } from './rts'
+import { hash, MARK, RING } from './rts'
 import { SAY_MS } from './say'
 import { hpColor, levelOf, LOW_HP, sessionHp } from './stats'
 import { spriteFor } from './sprites'
@@ -121,5 +121,7 @@ export function drawBoard(theme: RtsTheme, cols: number, rows: number, houses: r
       lines.push(row)
     }
   }
+  // The watermark, where there is room for it.
+  if (lines.length + 2 <= rows) lines.push([], [{ t: cut(` ${MARK.name} · ${MARK.url}`, cols), d: true }])
   return lines.slice(0, Math.max(1, rows))
 }

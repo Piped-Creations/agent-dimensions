@@ -18,8 +18,10 @@ export type MenuCtx = {
   /** The theme showing, and every theme there is. */
   theme: string
   themes: { key: string; title: string }[]
-  /** Whether the map with cards is showing: the cards, chat, key and fit pickers are for it alone. */
+  /** Whether the map with cards is showing: the cards, chat, layout and key pickers are for it alone. */
   hasCards: boolean
+  /** Whether the pane is wider than tall: the layout picked is this shape's own. */
+  wide: boolean
   setTheme: (key: string) => Promise<unknown>
   /** Plays a sound that every mode but off lets through, so turning sound on is heard. */
   chime: () => void
@@ -47,9 +49,6 @@ export function menuBar($: EngineInterface, ctx: MenuCtx) {
 
   const rows = []
   if (panel === 'settings') {
-    const flag = (key: 'key' | 'fit', label: string) => (
-      <Select key={`set:${key}`} label={label} options={ON_OFF} value={cfg[key] ? 'on' : 'off'} onSelect={value => void set(key, value === 'on')} />
-    )
     rows.push(
       <Box key="settings" flexDirection="row" flexWrap="wrap" columnGap={2}>
         <Select key="set:theme" label="🌀 Dimension" options={ctx.themes.map(t => ({ value: t.key, label: t.title }))} value={ctx.theme} onSelect={async value => { await ctx.setTheme(value); redraw() }} />
@@ -59,8 +58,8 @@ export function menuBar($: EngineInterface, ctx: MenuCtx) {
           await set('sound', value)
           if (value !== 'off') ctx.chime()
         }} />
-        {ctx.hasCards && flag('key', '🧭 Map key')}
-        {ctx.hasCards && flag('fit', '📐 Fit')}
+        {ctx.hasCards && <Select key="set:layout" label="🖥️ Layout" options={[{ value: 'auto', label: 'Auto' }, { value: 'side', label: 'Cards beside' }, { value: 'stacked', label: 'Cards under' }, { value: 'map', label: 'Map only' }, { value: 'agents', label: 'Agents only' }]} value={ctx.wide ? cfg.layoutWide : cfg.layout} onSelect={value => void set(ctx.wide ? 'layoutWide' : 'layout', value)} />}
+        {ctx.hasCards && <Select key="set:key" label="🧭 Map key" options={ON_OFF} value={cfg.key ? 'on' : 'off'} onSelect={value => void set('key', value === 'on')} />}
       </Box>,
     )
   } else if (panel === 'published') {

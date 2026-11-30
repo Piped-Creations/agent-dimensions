@@ -1,5 +1,5 @@
 {
   "name": "agent-dimensions",
-  "owner": { "name": "lookitstony" },
+  "owner": { "name": "Piped Creations" },
   "plugins": [{ "name": "agent-dimensions", "source": "./" }]
 }

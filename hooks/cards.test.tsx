@@ -108,3 +108,64 @@ test('a card is one safe drawing: text escaped, old reports folded into their sl
   expect(basic.svg).toContain('Explore')
   expect(basic.height).toBeLessThan(old.height)
 })
+
+test('a card keeps its width whatever its agents are called: long lines are cut, the name last', async ($, on) => {
+  const now = Date.now()
+  const names = ['Fable livens fantasy boards', 'Review the diff for silent failures and say what is wrong', 'WWWWWWWW MMMMMMMM WWWWWWWW MMMMMMMM', '修正する地図のタイルを全部描き直す作業の続き', '🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀', 'x', 'Explore', 'a-name-with-no-spaces-in-it-at-all-that-goes-on-and-on']
+  const crew = [
+    { id: 's1', name: 'a-very-long-session-name-for-the-web-app', cwd: '/demo', updated: now, ended: false, stats: { ctxUsed: 38, usd: 1 }, villagers: [
+      { id: 'main', label: 'Claude', type: 'main', mode: 'research', place: 'library', since: 0 },
+      ...names.map((label, i) => ({ id: `a${i}`, label, type: 'Explore', mode: 'research', place: 'library', since: 0, waiting: i === 1 })),
+    ] },
+  ]
+  let size = 'medium'
+  on('store.get', (_, e) => ({ value: (e as { key: string }).key === 'cards' ? size : undefined }) as never)
+  on('state.get', (_, e) => ({ value: (e as { key?: string }).key === 'theme' ? { value: 'medieval', version: 1 } : { value: { shape: 'houses-3', value: crew }, version: 1 } }))
+  for (size of ['medium', 'basic']) {
+    const ui = await $.ui.mount({ plugin: 'agent-dimensions', component: 'Pane', requestId: 'agent-dimensions', surface: 'desktop',
+      props: { title: 'Agent Dimensions', isFocused: false, bodyColumns: 120, placement: 'dock', scroll: { offset: 0, bodyRows: 50 }, view: {} } })
+    const rows = (await ui.findAll({ type: 'Text', text: '●' })).filter(t => t.props.wrap === 'truncate-end').map(t => t.text)
+    expect(rows).toHaveLength(1 + names.length)
+    // The card has 34 columns between its sides, each as wide as a "0": most letters are narrower, so a line of
+    // them may be a little longer, but capitals and wide glyphs (two columns each) are counted in full.
+    for (const row of rows) expect(row.length).toBeLessThanOrEqual(40)
+    for (const row of rows.slice(3, 6)) expect([...row].reduce((n, ch) => n + ((ch.codePointAt(0) ?? 0) > 0x2027 ? 2 : /[A-Z]/.test(ch) ? 1.5 : 1), 0)).toBeLessThanOrEqual(36)
+    // A short line is whole, with its area. A long name is cut to end in an ellipsis and its area left out;
+    // one a little too long keeps its name whole and loses some of its area.
+    expect(rows[0]).toBe('● Claude Scriptorium')
+    expect(rows[1]).toMatch(/^↳ ● Fable livens fantasy boards Scr.*…$/)
+    expect(rows[7]).toBe('↳ ● Explore Scriptorium')
+    expect(rows[8]).toMatch(/^↳ ● a-name-with-no-spaces-in-it.*…$/)
+    expect(rows[8]).not.toContain('Scriptorium')
+    // An agent waiting on the person always says so: its name gives way.
+    expect(rows[2]).toMatch(/^↳ ● Review the diff.*… ❗ needs you$/)
+    // The line is held to the room between the card's sides, so the right one stays where it is.
+    const foot = (await ui.drawn()) as never
+    const find = (n: unknown): { props: Record<string, unknown> } | undefined => {
+      if (Array.isArray(n)) { for (const c of n) { const hit = find(c); if (hit) return hit } return undefined }
+      const el = n as { props?: Record<string, unknown>; children?: unknown } | null
+      if (!el || typeof el !== 'object') return undefined
+      return el.props?.minWidth === 0 ? (el as { props: Record<string, unknown> }) : find(el.children)
+    }
+    expect(find(foot)?.props).toMatchObject({ flexGrow: 1, flexShrink: 1, minWidth: 0 })
+    await ui.unmount()
+  }
+})
+
+test('an agent\'s last words in the chat end once: no full stop after an ellipsis', async ($, on) => {
+  const now = Date.now()
+  const crew = [{ id: 'other', name: 'api', cwd: '/api', updated: now, ended: false, villagers: [
+    { id: 'main', label: 'Claude', type: 'main', mode: 'work', place: 'forge', since: 0, say: { text: 'Tighten loot and read the layout …', at: now, big: true } },
+  ] }]
+  on('store.get', () => ({ value: undefined }) as never)
+  on('state.get', (_, e) => ({ value: (e as { key?: string }).key === 'theme' ? { value: 'medieval', version: 1 } : { value: { shape: 'houses-3', value: crew }, version: 1 } }))
+  const ui = await $.ui.mount({ plugin: 'agent-dimensions', component: 'Pane', requestId: 'agent-dimensions', surface: 'desktop',
+    props: { title: 'Agent Dimensions', isFocused: false, bodyColumns: 120, placement: 'dock', scroll: { offset: 0, bodyRows: 50 }, view: {} } })
+  await ui.press({ key: 'acts:other', link: { href: `${LINK}chat` } })
+  expect((await ui.find({ type: 'Text', text: /Tighten loot/ }))?.text).toBe('Claude Tighten loot and read the layout …')
+  crew[0]!.villagers[0]!.say = { text: 'Running the tests', at: now, big: true }
+  await ui.press({ key: 'acts:other', link: { href: `${LINK}chat` } })
+  await ui.press({ key: 'acts:other', link: { href: `${LINK}chat` } })
+  expect((await ui.find({ type: 'Text', text: /Running the tests/ }))?.text).toBe('Claude Running the tests.')
+  await ui.unmount()
+})

@@ -33,8 +33,6 @@ export type PaneArgs = {
   cardCols: number
   /** The map's width over its height. */
   ratio: number
-  /** Off: the map as wide as the pane, whatever its height. */
-  fit: boolean
   /** `side`: a card that must show: its page is the one drawn. */
   top: number
   /**
@@ -42,6 +40,11 @@ export type PaneArgs = {
    * so opening a card never moves the map; absent, by `cards`.
    */
   rest?: number[]
+  /**
+   * Where the person wants the cards, whatever scores best. `side`: beside the map, where the pane has room for that.
+   * `under`: under a map as wide as the pane, whatever its height: the pane scrolls.
+   */
+  pick?: 'side' | 'under'
 }
 
 /** The widest map this many rows hold, in whole rows, so no band is left under it. */
@@ -68,6 +71,10 @@ function pour(cards: number[], top: number, count: number, rows: number) {
  * or under it (a narrow or tall one), where the rest of the grid is the pane's own scroll.
  */
 export function paneLayout(a: PaneArgs): PaneLayout {
+  if (a.pick === 'side') {
+    const beside = arrange(a, true)
+    return beside.mode === 'side' ? beside : arrange(a)
+  }
   if (a.rest === undefined) return arrange(a)
   const calm = arrange({ ...a, cards: a.rest })
   return calm.mode === 'under' ? calm : arrange(a, true)
@@ -79,7 +86,9 @@ function arrange(a: PaneArgs, beside_ = false): PaneLayout {
   const full = Math.round(cols * COL_PX)
   const perRow = Math.max(1, Math.floor((cols + 1) / (cardCols + 1)))
   const under = (mapW: number): PaneLayout => ({ mode: 'under', mapW, columns: [], beneath: [], above: 0, below: 0, paged: false, prev: 0, perRow })
-  if (!a.fit || cards.length === 0) return under(a.fit ? Math.min(full, widthFor(rows, ratio)) : full)
+  // A pane whose height is not known has nothing to fit to.
+  if (a.pick === 'under' || rows <= 8) return under(full)
+  if (cards.length === 0) return under(Math.min(full, widthFor(rows, ratio)))
 
   // Each arrangement is scored by how big its map is and how much of the pane it fills (map and cards in sight):
   // the best one has a large map and no dead bands.

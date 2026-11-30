@@ -4,16 +4,17 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { House, Mode, Place, Stats, Villager } from '../types'
 import { BADGE_MS, CARD, LEVEL_UP_MS, MAIN, partyCard, REPORT_MS } from './cards'
 import { actionRow, LINKS } from './actions'
-import { paneLayout, ROW_PX } from './layout'
+import { COL_PX, paneLayout, ROW_PX } from './layout'
 import { menuBar } from './menu'
-import { audible, readSettings, soundMode } from './settings'
+import { audible, LAYOUTS, readSettings, soundMode } from './settings'
+import type { LayoutMode } from './settings'
 import { drawTown, encode, layout, stepWalkers, syncWalkers } from './town'
 import type { Canvas, Layout, Walker } from './town'
 import { drawBeach } from './beach'
 import { BIG_MIN_COLS, bigLayout, drawBigTown } from './bigtown'
 import { drawBoard } from './board'
 import { CHATS, sayFor } from './say'
-import { BADGES, cacheHit, cacheTtl, CLASSES, fight, focusOf, hpOf, levelOf, lootIcon, POTION_HP, sessionHp, VETERAN_LEVEL, xpOf } from './stats'
+import { BADGES, cacheHit, cacheTtl, className, fight, focusOf, hpOf, levelOf, lootIcon, POTION_HP, reportText, sessionHp, VETERAN_LEVEL, xpOf } from './stats'
 import type { Usage } from './stats'
 import type { Chat, Say } from './say'
 import { MAP_H, MAP_W, rtsOverlay } from './rts'
@@ -198,8 +199,8 @@ const DEFAULT_THEME = 'tribe'
 const SOUND_THEMES = new Set(RTS_THEMES.map(t => t.key))
 const TOWN = THEMES.town!
 // The themes a surface can show, for its menu: the maps on the desktop; in a terminal the same themes
-// as boards of panels, and the pixel towns.
-const MAP_LIST = RTS_THEMES.map(t => ({ key: t.key, title: t.title }))
+// as boards of panels, and the pixel towns. Neon City leads the list; the rest are in their own order.
+const MAP_LIST = RTS_THEMES.map(t => ({ key: t.key, title: t.title })).sort((a, b) => Number(b.key === 'neon') - Number(a.key === 'neon'))
 const TERM_LIST = [...MAP_LIST, ...Object.entries(THEMES).map(([key, t]) => ({ key, title: t.title }))]
 // Whether the pane was last drawn in a terminal: which themes `/warp <dimension>` offers and sets, and which sounds play.
 let inTerminal = false
@@ -222,6 +223,8 @@ let lastHouses: House[] = []
 let lastSig = ''
 let lastCols = 60
 let lastBodyRows = 0
+// Whether the desktop pane is wider than tall: each shape keeps a layout of its own.
+let paneWide = false
 // Which map the walkers stand on; a new one sends them all back to start.
 let mapKind = ''
 
@@ -670,7 +673,7 @@ export const register: Register = on => {
         const round = fight(boss, String((e as { command?: string }).command ?? ''), r.isError === true, String(r.text ?? ''), Date.now())
         if (round.slain) {
           const { cmd, fails } = round.slain
-          loot = [{ icon: '👹', name: 'Boss defeated', text: `${cmd} passes now, after ${fails} failing run${fails === 1 ? '' : 's'}.`, at: Date.now() }, ...loot].slice(0, 8)
+          loot = [{ icon: '👹', name: 'Boss defeated', text: `The tests pass again, after ${fails} failing run${fails === 1 ? '' : 's'}. Ran: ${cmd}`, at: Date.now() }, ...loot].slice(0, 8)
           says.set(MAIN, { text: 'Boss defeated!', at: Date.now(), big: true })
           void sound($, 'loot')
           void award($, 'slayer')
@@ -723,10 +726,10 @@ export const register: Register = on => {
       // A finished helper leaves its report behind as loot on its main agent's card.
       const v = villagers.get(e.agentId) ?? departed.get(e.agentId)
       if (v !== undefined && !e.isAborted) {
-        const cls = CLASSES[v.type] ?? (v.type || 'Helper')
-        const line = String((e as { answer?: string }).answer ?? '').split(/\r?\n/).map(l => l.replace(/[#*`_>|]/g, '').trim()).find(l => l) ?? 'Done.'
+        const cls = className(v.type)
+        const text = reportText(String((e as { answer?: string }).answer ?? ''))
         const task = v.label && v.label !== v.type ? v.label : undefined
-        loot = [{ icon: lootIcon(cls), name: cls, task, text: line.length > 200 ? `${line.slice(0, 199)}…` : line, at: Date.now() }, ...loot].slice(0, 8)
+        loot = [{ icon: lootIcon(cls), name: cls, task, text, at: Date.now() }, ...loot].slice(0, 8)
         void sound($, 'loot')
       }
       villagers.delete(e.agentId)
@@ -767,11 +770,13 @@ export const register: Register = on => {
       $.ui.invalidate('ui.render')
       return { text: `Chat ${name}.` }
     }
-    if (word === 'fit') {
-      // On: the whole picture (map, cards, key) fits the pane's height. Off: full width, scroll for the rest.
-      await $.store.set('fit', name !== 'off')
+    if (word === 'layout') {
+      // What the desktop pane shows, and where: the terminal has no cards to place. Kept for panes of the shape
+      // the pane has now, so a portrait screen and a landscape one each keep their own.
+      if (!LAYOUTS.includes(name as LayoutMode)) return { text: `Layout: /warp layout ${LAYOUTS.join('|')}` }
+      await $.store.set(paneWide ? 'layoutWide' : 'layout', name)
       $.ui.invalidate('ui.render')
-      return { text: `Fit to pane ${name !== 'off' ? 'on' : 'off'}.` }
+      return { text: `Layout ${name}, for ${paneWide ? 'wide' : 'tall'} panes.` }
     }
     if (word === 'animate') {
       // Interactive SVGs animate on the desktop, but may not size to the pane: a switch to try it.
@@ -788,7 +793,7 @@ export const register: Register = on => {
       const here = themesHere().map(t => `  ${t.key.padEnd(9)} ${t.title}`).join('\n')
       const list = `Dimensions (/warp <name>):\n${here}`
       if (word === 'dimensions') return { text: list }
-      return { text: `${list}\nAlso: /warp dimensions, /warp sound all|minimal|off, /warp cards full|medium|basic, /warp chat auto|chatty|normal|quiet|off, /warp key on|off, /warp menu on|off\n⚙ Settings under the pane's cards has the same switches; 🖼️ Published and ❓ Guide are tabs beside it.` }
+      return { text: `${list}\nAlso: /warp dimensions, /warp sound all|minimal|off, /warp cards full|medium|basic, /warp chat auto|chatty|normal|quiet|off, /warp layout auto|side|stacked|map|agents, /warp key on|off, /warp menu on|off\n⚙ Settings under the pane's cards has the same switches; 🖼️ Published and ❓ Guide are tabs beside it.` }
     }
     if (word) {
       // A surface's own dimensions only: the pixel towns are the terminal's alone.
@@ -813,9 +818,11 @@ export const register: Register = on => {
     if (th) theme = th
     board = inTerminal && !th
     const hasCards = !inTerminal
+    paneWide = (e.props.bodyColumns ?? 0) * COL_PX > (e.props.scroll?.bodyRows ?? 0) * ROW_PX
+    const mode = paneWide ? cfg.layoutWide : cfg.layout
     // The menu: under the cards, so opening a tab moves nothing above it. Published artifacts are one of its tabs.
     const menu = menuBar($, {
-      ui: { Box, Text, Button, Select, Markdown, Link }, cfg, hasCards,
+      ui: { Box, Text, Button, Select, Markdown, Link }, cfg, hasCards, wide: paneWide,
       published: published(list),
       links: LINKS && !inTerminal,
       theme: rts?.key ?? themeName,
@@ -850,11 +857,14 @@ export const register: Register = on => {
 
       // The session cards: pane elements, each a picture with its actions under it (see cards.tsx). Each says how many rows it takes.
       const ownId = me?.id ?? (await $.session.id().catch(() => undefined))
-      const built = await Promise.all(list.map(house => partyCard($, { ui, rts, sprite, size: cfg.cards, flash: deckFlash && now - deckFlash.at < FLASH_MS ? deckFlash.id : undefined, ownId, now, svgMax: SVG_MAX }, house)))
+      const built = mode === 'map' ? [] : await Promise.all(list.map(house => partyCard($, { ui, rts, sprite, size: cfg.cards, flash: deckFlash && now - deckFlash.at < FLASH_MS ? deckFlash.id : undefined, ownId, now, svgMax: SVG_MAX }, house)))
 
-      // The map and the cards share the pane (see layout.ts): cards beside the map in a wide pane, under it in a narrow one.
-      const lay = paneLayout({ cols, rows: bodyRows, cards: built.map(b => b.rows), rest: built.map(b => b.rest), cardCols: CARD, ratio: MAP_W / MAP_H, fit: cfg.fit && bodyRows > 8, top: deckTop })
-      const side = lay.mode === 'side'
+      // The map and the cards share the pane (see layout.ts), where the person's layout puts them. Left to the pane:
+      // a tall one has the map as wide as it is with the cards under it, a wide one whatever shows the biggest map
+      // with cards in sight. The map alone fits the pane; the cards alone need no map.
+      const lay = paneLayout({ cols, rows: bodyRows, cards: built.map(b => b.rows), rest: built.map(b => b.rest), cardCols: CARD, ratio: MAP_W / MAP_H, top: deckTop, pick: mode === 'side' ? 'side' : mode === 'stacked' || (mode === 'auto' && !paneWide) ? 'under' : undefined })
+      const cardsOnly = mode === 'agents'
+      const side = lay.mode === 'side' && !cardsOnly
       deckTop = lay.above
       const mapW = lay.mapW
       const draw = (w: number, lite = false, scenery: string | undefined = vmap) => rtsOverlay(rts, sprite, list, w, now, scenery, false, cfg.key, lite, 0, cfg.chat, false)
@@ -865,7 +875,7 @@ export const register: Register = on => {
       const { svg, width, height } = drawn
       const alt = `${rts.title}: ${crew.length} agents, ${busy} busy`
       // Interactive: drawn in a frame, so SMIL and CSS run; boxed to the picture's size in cells.
-      const picture = cfg.animate ? (
+      const picture = cardsOnly ? null : cfg.animate ? (
         <Box width={Math.ceil(width / 7.8)} height={Math.round(height / ROW_PX)}>
           <Svg source={svg} width={width} height={height} alt={alt} isInteractive />
         </Box>
@@ -886,7 +896,7 @@ export const register: Register = on => {
       ]
       const mark = (h: House) => (h.villagers.some(v => v.waiting) ? '❗' : h.villagers.some(v => v.mode !== 'idle') ? '⚡' : '💤')
       const bar = lay.paged && (
-        <Box key="deckbar" flexDirection="row" columnGap={2} alignItems="center">
+        <Box key="deckbar" flexDirection="row" flexWrap="wrap" columnGap={2} alignItems="center">
           <Text>
             <Text bold color="#c9a85a">Sessions </Text>
             <Text bold>{`${Math.min(...shown) + 1}–${Math.max(...shown) + 1}`}</Text>
@@ -902,8 +912,9 @@ export const register: Register = on => {
           />
         </Box>
       )
+      // As wide as its columns of cards: beside one column the bar wraps, where it would run out of the pane.
       const deck = side ? (
-        <Box key="cards" flexDirection="column">
+        <Box key="cards" flexDirection="column" width={lay.columns.length * (CARD + 1) - 1}>
           {bar}
           <Box flexDirection="row" gap={1} alignItems="flex-start">
             {lay.columns.map((col, i) => (
@@ -914,7 +925,7 @@ export const register: Register = on => {
           </Box>
         </Box>
       ) : (
-        <Box key="cards" flexDirection="row" flexWrap="wrap" gap={1} marginTop={1} alignItems="flex-start">
+        <Box key="cards" flexDirection="row" flexWrap="wrap" gap={1} marginTop={cardsOnly ? 0 : 1} alignItems="flex-start">
           {built.map(b => b.el)}
         </Box>
       )
@@ -933,7 +944,9 @@ export const register: Register = on => {
               {deck}
             </Box>
           ) : (
-            [picture, deck]
+            // A map narrower than the pane (one held to the pane's height) sits in its middle, not at its left with
+            // a band beside it. With no cards, no row is kept for them under it.
+            [mapW < Math.round(cols * COL_PX) ? <Box key="map" flexDirection="row" justifyContent="center">{picture}</Box> : picture, built.length > 0 && deck]
           )}
           {footer}
         </Box>

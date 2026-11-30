@@ -58,6 +58,42 @@ export const CLASSES: Record<string, string> = { Explore: 'Scout', Plan: 'Strate
 const LOOT: Record<string, string> = { Scout: '📜', Strategist: '🗺️', Adventurer: '⚔️', Sage: '📖', Courier: '✉️', Tinker: '🔧' }
 export const lootIcon = (cls: string) => LOOT[cls] ?? '📦'
 
+/** A subagent type of the person's own, as a name: "codex:code-reviewer" is "Code reviewer". */
+export function className(type: string) {
+  const words = type.replace(/^.*:/, '').replace(/[-_]+/g, ' ').trim()
+  return CLASSES[type] ?? (words ? words[0]!.toUpperCase() + words.slice(1) : 'Helper')
+}
+
+const REPORT_MAX = 200
+
+/** What a helper's report says, in a sentence or two: past its title, headings, tables, code and lead-ins. */
+export function reportText(answer: string) {
+  const lines = (headings: boolean) => answer
+    .replace(/```[\s\S]*?(?:```|$)/g, '')
+    .split(/\r?\n/)
+    .filter(l => !/^\s*(?:\||[-*_=]{3,}\s*$|>)/.test(l) && /^\s*#/.test(l) === headings)
+    .map(l => l
+      .replace(/^\s*(?:#+|[-*+•]|\d+[.)])\s+/, '')
+      .replace(/^\[[ xX]\]\s+/, '')
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/https?:\/\/(?:www\.)?([^/\s)]+)[^\s),]*/g, '$1')
+      .replace(/\*\*|`/g, '')
+      .trim())
+    .filter(Boolean)
+  const plain = lines(false)
+  // A title has no full stop, a lead-in ends in a colon or only points on ("Here is the report."), a fetch's
+  // first line is about the page ("Page read: … (HTTP 200)"): none of them says what was found.
+  const says = (l: string) => /\s/.test(l) && /[^\s.][.!?](?:["')\]]?\s|["')\]]?$)/.test(l) && !/:$/.test(l)
+    && !/^(?:(?:pages?|files?|sources?|urls?) [^:]{0,30}:|report on |(?:here(?:'s| is| are)|below (?:is|are)) )/i.test(l)
+  const first = plain.find(says) ?? plain.find(l => !/:$/.test(l)) ?? plain[0] ?? lines(true)[0]
+  if (!first) return 'Finished, with nothing to report.'
+  // A sentence ends at a full stop after a word, before a capital or a number: not at the dot in `tsc -p . reports`.
+  const sentences = first.split(/(?<=[^\s.][.!?]["')\]]?)\s+(?=["'(\[]?[A-Z0-9])/)
+  let text = sentences[0]!
+  if (sentences[1] && text.length + sentences[1].length < REPORT_MAX) text += ` ${sentences[1]}`
+  return text.length > REPORT_MAX ? `${text.slice(0, REPORT_MAX - 1).replace(/\s+\S*$/, '')}…` : text
+}
+
 /**
  * Health from context: full up to 200k tokens, then falling to 0 at `limit`, where the chat is compacted
  * (the auto-compaction point; the window's end when that is off or unknown).
@@ -113,7 +149,7 @@ const RUNNER = /^(?:(?:npm|yarn|pnpm|bun)\s+(?:run\s+)?(?:t|test(?::[\w:-]+)?)(?
 export function testRun(cmd: string) {
   for (const part of cmd.split(/&&|\|\||[;|\n]/)) {
     // Past any `VAR=value` settings and wrappers in front of the runner.
-    const run = part.trim().replace(/^(?:(?:\w+=\S*|time|sudo|env)\s+)+/, '')
+    const run = part.trim().replace(/^(?:(?:\w+=\S*|time|sudo|env)\s+)+/, '').replace(/\s*\d?>+(?:&\d|\s*\S+)/g, '')
     if (RUNNER.test(run)) return run.length > 26 ? `${run.slice(0, 25)}…` : run
   }
   return undefined

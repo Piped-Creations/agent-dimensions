@@ -30,6 +30,21 @@ const slotArt = (y: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="2
   + `<rect x=".5" y=".5" width="21" height="${SLOT_H - 1}" rx="5" fill="#ffffff0b" stroke="#ffffff22"/><text x="11" y="14.5" text-anchor="middle" font-size="12">${ARTIFACT}</text></svg>`
 /** About how many columns a label takes: an emoji takes two. */
 const wide = (text: string) => [...text].reduce((n, ch) => n + ((ch.codePointAt(0) ?? 0) > 0x2000 ? 2 : 1), 0)
+// The pane's own text is not in a face of one width: a column is as wide as its "0", and most letters are narrower.
+/** About how many columns text takes in a card's lines, erring wide. */
+const colsOf = (text: string) => [...text].reduce((n, ch) => n + ((ch.codePointAt(0) ?? 0) > 0x2027 ? 2 : /[ .,:;'!|()ijlftrI]/.test(ch) ? 0.55 : /[MW]/.test(ch) ? 1.6 : /[A-Zmw@%&]/.test(ch) ? 1.25 : /\d/.test(ch) ? 1 : 0.95), 0)
+/** `text` in `n` columns: cut to end in an ellipsis where it is longer. */
+function fit(text: string, n: number) {
+  if (colsOf(text) <= n) return text
+  let out = ''
+  let used = 1
+  for (const ch of text) {
+    used += colsOf(ch)
+    if (used > n) break
+    out += ch
+  }
+  return `${out.replace(/[\s\u200d\ufe0f]+$/, '')}…`
+}
 export const LEVEL_UP_MS = 90_000
 export const BADGE_MS = 5 * 60_000
 // How long a new report's loot slot stays lit, so it reads as one to look at.
@@ -62,7 +77,8 @@ async function lastWords($: EngineInterface, t: Talker): Promise<{ text: string;
     const after = !list.slice(i + 1).some(m => m.role === 'user' && m.text.trim())
     if (line) return { text: line.length > 160 ? `${line.slice(0, 159)}…` : line, after }
   }
-  const text = t.v.waiting ? 'I need your OK on something.' : t.v.say ? `${t.v.say.text}.` : t.v.mode === 'idle' ? 'Resting. Got something for me?' : 'Working on it.'
+  // What it says may end cut already ("Tighten the lay…"): no full stop after that.
+  const text = t.v.waiting ? 'I need your OK on something.' : t.v.say ? t.v.say.text.replace(/([^.!?…])$/, '$1.') : t.v.mode === 'idle' ? 'Resting. Got something for me?' : 'Working on it.'
   return { text, after: false }
 }
 
@@ -171,14 +187,21 @@ export async function partyCard($: EngineInterface, ctx: CardCtx, home: House) {
   // with the actions at its right. It carries the card's own color on, flush under the picture.
   // Basic and medium cards list the helpers in it too; a full card has their small cards under it.
   const others = basic || medium ? home.villagers.filter(one => one.id !== MAIN) : []
+  // Each line is cut here to the card's width: a line left too long for the card widens it, and its right edge
+  // steps out from there down. The name stays whole while it can: the area is cut first, then left out.
+  // An agent waiting on the person always says so, and its name gives way.
   const line = (one: Villager, main: boolean) => {
     const at = spot(ctx.rts, one)
+    const room = CARD - 2 - (main ? 2.6 : 5.2)
+    const name = fit(main ? 'Claude' : one.label || one.type || 'agent', room - (one.waiting ? colsOf(at.text) + 0.55 : 0))
+    const left = room - colsOf(name) - 0.55
+    const area = one.waiting ? at.text : left >= 5 ? fit(at.text, left) : ''
     return (
       <Text key={one.id} wrap="truncate-end">
         {!main && <Text dimColor>↳ </Text>}
         <Text color={at.dot}>● </Text>
-        <Text bold={main}>{main ? 'Claude' : one.label || one.type || 'agent'}</Text>
-        <Text color={one.waiting ? at.ink : undefined} dimColor={!one.waiting}> {at.text}</Text>
+        <Text bold={main}>{name}</Text>
+        {area && <Text color={one.waiting ? at.ink : undefined} dimColor={!one.waiting}> {area}</Text>}
       </Text>
     )
   }
@@ -220,9 +243,10 @@ export async function partyCard($: EngineInterface, ctx: CardCtx, home: House) {
   const cap = `<svg xmlns="http://www.w3.org/2000/svg" width="${sheet.width}" height="11" viewBox="0 0 ${sheet.width} 11"><path d="M.5 0V.5a10 10 0 0 0 10 10H${sheet.width - 10.5}a10 10 0 0 0 10-10V0" fill="${FOOT}" ${ink}/></svg>`
   const foot = (
     <Box key="foot" flexDirection="column" width={CARD}>
-      <Box flexDirection="row">
+      <Box flexDirection="row" width={CARD}>
         {side('l', 0.5)}
-        <Box flexDirection="column" flexGrow={1} backgroundColor={FOOT} paddingX={1}>
+        {/* Held to the room between the sides whatever it holds (`minWidth` 0), so the right side stays put. */}
+        <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0} backgroundColor={FOOT} paddingX={1}>
           {v ? line(v, true) : <Text> </Text>}
           {others.map(one => line(one, false))}
           {(actions.length > 0 || slots.length > 0) && (

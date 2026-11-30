@@ -4,7 +4,7 @@ import { cut, esc, portrait, RING } from './rts'
 import type { Sprite } from './rts'
 import { ACTIVITY_OF } from './rts-themes'
 import type { RtsTheme } from './rts-themes'
-import { BADGES, bars, CLASSES, explain, hpColor, levelOf, modelName, sessionHp, span } from './stats'
+import { BADGES, bars, className, explain, hpColor, levelOf, modelName, sessionHp, span } from './stats'
 
 // A session's card as one drawing: a character sheet with its helpers' small cards under it.
 // Nothing on it is pressed. Hovering a bar, the gold, a loot slot, a badge or the quests shows what it is
@@ -186,7 +186,7 @@ export function sheetSvg(a: SheetArgs) {
         + `<rect x="${tx}" y="${y + 2}" width="${fw}" height="8" rx="4" fill="${b.color}"/>`
         + `<rect x="${tx + 2}" y="${y + 3.5}" width="${Math.max(0, fw - 4)}" height="2" rx="1" fill="#ffffff55"/>`
         + `<text x="${w - PAD}" y="${y + 10.5}" text-anchor="end" font-size="12" font-weight="700" fill="${cold ? FAINT : INK}">${cold ? 'cold' : `${left}%`}</text>`)
-      hot(8, y - 4, w - 16, 20, explain(b.key, st!, now, busy), `${b.icon} ${BAR_NAME[b.key]}${b.tag ? ` ${b.tag}` : ''} ${left}%`)
+      hot(8, y - 4, w - 16, 20, explain(b.key, st ?? {}, now, busy), `${b.icon} ${BAR_NAME[b.key]}${b.tag ? ` ${b.tag}` : ''} ${left}%`)
       said.push(`${BAR_NAME[b.key].toLowerCase()} ${left}%${b.tag ? ` ${b.tag}` : ''}`)
       y += 20
       if (b.key !== 'hp') continue
@@ -297,7 +297,7 @@ export function sheetSvg(a: SheetArgs) {
     const hy = (a.split ? 0 : cardH + 4) + Math.floor(i / perRow) * 68
     const at = where(v)
     const label = v.label || v.type || 'agent'
-    const cls = v.type && v.type !== 'main' ? CLASSES[v.type] ?? v.type : 'Helper'
+    const cls = v.type && v.type !== 'main' ? className(v.type) : 'Helper'
     const room = Math.floor((hw - 30) / 6.6)
     const hp = v.ctx === undefined ? undefined : 100 - v.ctx
     const bw = hw - 68

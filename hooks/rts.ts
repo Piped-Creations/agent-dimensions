@@ -12,6 +12,8 @@ import type { Activity, RtsTheme, Zone } from './rts-themes'
 
 export const MAP_W = 1376
 export const MAP_H = 768
+/** Drawn on every board, so a screenshot says what it is and where to get it. */
+export const MARK = { name: 'Agent Dimensions', url: 'github.com/Piped-Creations/agent-dimensions' }
 const SPEED = 230 // map px a second
 const SUB_K = 1.25 // helper units' extra scale
 const ROOMY = 12 // units a zone holds at full spacing; more pack closer
@@ -238,6 +240,8 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
 
   out.push('<rect width="100%" height="100%" fill="#0b0f18"/>')
   if (map) out.push(onClock(map, now).replace('<svg ', `<svg x="0" y="0" width="${MAP_W}" height="${MAP_H}" `))
+  // The watermark, in the corner the HUD and the key leave free, beneath the units.
+  out.push(`<g id="mark" text-anchor="end" font-family="system-ui,sans-serif" font-weight="700" opacity=".92" fill="#fff" stroke="#000" stroke-width="${r1(fs / 2.6)}" stroke-linejoin="round" paint-order="stroke"><text x="${r1(MAP_W - fs)}" y="${r1(MAP_H - fs * 1.9)}" font-size="${r1(fs * 1.05)}">${MARK.name}</text><text x="${r1(MAP_W - fs)}" y="${r1(MAP_H - fs * 0.8)}" font-size="${r1(fs * 0.8)}">${MARK.url}</text></g>`)
 
   // Zone names: the map's key.
   for (const act of theme.plain ? [] : ACTIVITIES) {
