@@ -1,6 +1,6 @@
-# Agent Dimensions
+<h1 align="center"><a href="https://agentdimensions.com"><img src="screenshots/banner.jpg" alt="Agent Dimensions, a Claude Code mod"></a></h1>
 
-**[agentdimensions.com](https://agentdimensions.com)**
+<p align="center"><b><a href="https://agentdimensions.com">agentdimensions.com</a></b></p>
 
 A Claude Code mod that turns your sessions into an RTS-style map. Every session and its agents walk around as characters, heading to the area for what they're doing: reading code, editing files, running commands, web and MCP, or planning. Idle agents wander.
 
