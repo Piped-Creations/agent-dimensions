@@ -8,7 +8,7 @@
 <tr>
 <td width="33%" valign="top">🗺️ <b>Living map</b><br>Agents walk to the area for what they’re doing, and say it in a bubble.</td>
 <td width="33%" valign="top">🌀 <b>Portals</b><br>Agents step in and out of them, and so do you, between dimensions.</td>
-<td width="33%" valign="top">❗ <b>Needs you</b><br>An agent waiting on you is flagged, with a chime and a notification.</td>
+<td width="33%" valign="top">❗ <b>Needs you</b><br>An agent waiting on you is flagged, with a chime, and a notification where your terminal or app shows them.</td>
 </tr>
 <tr>
 <td width="33%" valign="top">📜 <b>Character sheets</b><br>Level, health (context), focus (cache), usage left and estimated cost.</td>
@@ -168,7 +168,7 @@ Under the cards are three tabs, one open at a time: **⚙ Settings** (dimension,
 | `/portal intro on\|off` | Portals when the map opens, when you switch dimensions, and when agents arrive and leave (desktop), or none |
 | `/portal cards full\|medium\|basic` | Full sheets, medium cards, or basic ones |
 | `/portal sound all\|minimal\|off` | Every sound, only the ones that need you (waiting, done), or none |
-| `/portal notify all\|minimal\|off` | Every system notification, only an agent waiting on you or a turn of over 2 minutes done (the default), or none |
+| `/portal notify all\|minimal\|off` | Every system notification, only an agent waiting on you or a turn of over 2 minutes done (the default), or none. Claude Code shows them, so a terminal set to ring a bell shows no text |
 | `/portal layout auto\|side\|stacked\|map\|agents` | On the desktop: as suits the pane (a full-width map with the cards under it in a tall pane, whatever fits best in a wide one), cards beside the map, cards under a full-width map, the map alone, or the agents alone. Tall and wide panes each keep their own layout, so a portrait and a landscape screen can differ |
 | `/portal menu on\|off` | Unfold or fold the settings |
 | `/portal chat auto\|chatty\|normal\|quiet\|off` | How much agents say in bubbles (auto talks less in a crowd) |
