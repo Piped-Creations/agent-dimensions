@@ -1,0 +1,15 @@
+{
+  "name": "Space Station",
+  "author": "Piped Creations",
+  "areas": {
+    "read": { "name": "Data Lab", "icon": "🔬", "x": 303, "y": 262, "rx": 96, "ry": 34 },
+    "edit": { "name": "Workshop", "icon": "🔧", "x": 303, "y": 598, "rx": 96, "ry": 34 },
+    "run": { "name": "Reactor", "icon": "🔋", "x": 688, "y": 598, "rx": 108, "ry": 34 },
+    "web": { "name": "Comms", "icon": "📡", "x": 1073, "y": 262, "rx": 96, "ry": 34 },
+    "plan": { "name": "Bridge", "icon": "🧭", "x": 688, "y": 264, "rx": 108, "ry": 34 },
+    "idle": { "name": "Crew Lounge", "icon": "💤", "x": 1073, "y": 598, "rx": 96, "ry": 34 }
+  },
+  "team": ["#e99458", "#6bb4dc", "#99c975", "#ddc56c", "#ae92cf", "#60c8c5"],
+  "portal": ["#8b7bff", "#5ad1ff", "#ffb86b", "#14254a"],
+  "boss": { "name": "Rogue drone", "icon": "🤖" }
+}

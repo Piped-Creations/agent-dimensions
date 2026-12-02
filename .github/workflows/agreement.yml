@@ -1,0 +1,25 @@
+# Fails a pull request until its "I agree to the terms in CONTRIBUTING.md" box is ticked. It reads only the pull
+# request's description, as data: nothing is checked out or run from the pull request. No secrets, and no token use.
+name: Contribution terms
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  agreed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: The "I agree" box is ticked
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if printf '%s\n' "$BODY" | grep -Eiq '^[[:space:]]*[-*][[:space:]]+\[x\][[:space:]]+I agree to the terms in \[?CONTRIBUTING\.md'; then
+            echo "Agreed to CONTRIBUTING.md."
+          else
+            echo "::error::Tick the box \"I agree to the terms in CONTRIBUTING.md\" in the pull request's description. The check runs again when you edit it."
+            exit 1
+          fi

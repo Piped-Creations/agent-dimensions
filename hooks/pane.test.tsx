@@ -4,6 +4,7 @@ import type { House } from '../types'
 import { drawTown, encode, layout, stepWalkers, syncWalkers } from './town'
 import type { Walker } from './town'
 import { drawBeach } from './beach'
+import { listed, served } from './dimension-fixture'
 
 const PANE = {
   plugin: 'agent-dimensions',
@@ -19,7 +20,9 @@ const PANE = {
   },
 } as const
 
-test('the town draws on every surface', async $ => {
+test('the town draws on every surface', async ($, on) => {
+  on('fs.list', (_, e) => listed(e))
+  on('fs.read', (_, e) => served(e))
   for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
     // The terminal draws the theme's board of panels under a title line; the other surfaces the map, which has its own banner.

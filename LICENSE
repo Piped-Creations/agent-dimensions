@@ -17,10 +17,21 @@ part of that license:
    the licensor's repository. You may not otherwise publish, promote or offer
    it as your own.
 
-Neither permission lets you sell, rent, sublicense or rebrand the software, or
-remove these notices. The No Other Rights, Patent Defense, Violations and No
-Liability terms below apply to both. Contributions are covered by
-CONTRIBUTING.md.
+3. Dimensions. You may make dimensions for the software (folders in the form
+   that dimensions/README.md describes), including ones that start from and
+   change the software's own dimensions, and share them with others free of
+   charge, for use with the software. A dimension you share keeps these
+   notices' terms: its recipients may use and change it under this permission
+   and permission 1.
+
+No selling. You may not sell, rent, license for a fee, or otherwise charge for
+the software, any changes or new works based on it, any dimension made for it,
+or access to or hosting of any of them, and you may not include or offer any of
+them in a product or service you charge for. (Using the software at work,
+including on paid work, is fine.) Nothing in these terms lets you sublicense or
+rebrand the software, or remove these notices. The No Other Rights, Patent
+Defense, Violations and No Liability terms below apply to all three
+permissions. Contributions are covered by CONTRIBUTING.md.
 
 -------------------------------------------------------------------------------
 

@@ -1,0 +1,15 @@
+{
+  "name": "Cats",
+  "author": "Piped Creations",
+  "areas": {
+    "read": { "name": "Bookshelf", "icon": "📚", "x": 336, "y": 302, "rx": 105, "ry": 36 },
+    "edit": { "name": "Coffee table", "icon": "💻", "x": 690, "y": 590, "rx": 110, "ry": 34 },
+    "run": { "name": "Scratch post", "icon": "🧶", "x": 1064, "y": 590, "rx": 88, "ry": 34 },
+    "web": { "name": "Fish tank", "icon": "🐟", "x": 306, "y": 578, "rx": 92, "ry": 36 },
+    "plan": { "name": "Box fort", "icon": "📦", "x": 706, "y": 306, "rx": 98, "ry": 36 },
+    "idle": { "name": "Sunny cushions", "icon": "🌞", "x": 1066, "y": 324, "rx": 120, "ry": 38 }
+  },
+  "team": ["#c75f68", "#549ec0", "#81a55c", "#deb25b", "#a776b5", "#54a798"],
+  "portal": ["#ff8a5c", "#ffd166", "#7fd1c7", "#5a3220"],
+  "boss": { "name": "The Vacuum", "icon": "🌪️" }
+}

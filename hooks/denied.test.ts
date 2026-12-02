@@ -1,5 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
+import { listed, served } from './dimension-fixture'
+
 // A session open since before the mod was renamed loads it under its old name, so its state is refused (the new name
 // owns it). The map must still draw.
 test('the pane draws where the engine refuses the mod its state', async ($, on) => {
@@ -10,8 +12,8 @@ test('the pane draws where the engine refuses the mod its state', async ($, on) 
   on('session.id', () => ({ value: 'own' }) as never)
   on('env.get', () => ({ value: '/home/t' }) as never)
   on('fs.write', () => ({ value: undefined }) as never)
-  on('fs.list', (_, e) => ({ value: String((e as { path?: string }).path).endsWith('village') ? [{ name: 'own.json', kind: 'file', mtimeMs: now, size: 1 }] : [] }) as never)
-  on('fs.read', () => ({ value: report }) as never)
+  on('fs.list', (_, e) => listed(e, { value: String((e as { path?: string }).path).endsWith('village') ? [{ name: 'own.json', kind: 'file', mtimeMs: now, size: 1 }] : [] }))
+  on('fs.read', (_, e) => served(e, { value: report }))
   on('store.get', (_, e) => ({ value: (e as { key: string }).key === 'theme' ? 'neon' : undefined }) as never)
   on('store.set', () => ({ value: undefined }) as never)
   on('state.get', () => ({ value: { value: undefined, version: 0 } }) as never)
@@ -43,7 +45,7 @@ for (const [surface, opens] of [['terminal', 0], ['desktop', 1]] as const) {
     on('session.id', () => ({ value: 'own' }) as never)
     on('env.get', () => ({ value: '/home/t' }) as never)
     on('fs.write', () => ({ value: undefined }) as never)
-    on('fs.list', () => ({ value: [] }) as never)
+    on('fs.list', (_, e) => listed(e, { value: [] }))
     on('store.get', () => ({ value: undefined }) as never)
     on('store.set', () => ({ value: undefined }) as never)
     let opened = 0
@@ -65,9 +67,9 @@ for (const os of ['Windows_NT', undefined]) {
     on('session.id', () => ({ value: id(1) }) as never)
     on('env.get', (_, e) => ({ value: JSON.stringify(e).includes('"OS"') ? os : "/home/o'neil" }) as never)
     on('fs.write', () => ({ value: undefined }) as never)
-    on('fs.read', () => ({ value: '{' }) as never)
-    on('fs.list', (_, e) => ({ value: String((e as { path?: string }).path).endsWith('village')
-      ? [file(`${id(1)}.json`, 9), file(`${id(2)}.json`, 9), file(`${id(3)}.json`, 2), file('notes.json', 99), file(`${id(4)}.json.bak`, 99)] : [] }) as never)
+    on('fs.read', (_, e) => served(e, { value: '{' }))
+    on('fs.list', (_, e) => listed(e, { value: String((e as { path?: string }).path).endsWith('village')
+      ? [file(`${id(1)}.json`, 9), file(`${id(2)}.json`, 9), file(`${id(3)}.json`, 2), file('notes.json', 99), file(`${id(4)}.json.bak`, 99)] : [] }))
     on('store.get', () => ({ value: undefined }) as never)
     on('store.set', () => ({ value: undefined }) as never)
     const ran: string[] = []

@@ -1,0 +1,15 @@
+{
+  "name": "Medieval",
+  "author": "Piped Creations",
+  "areas": {
+    "read": { "name": "Scriptorium", "icon": "📜", "x": 215, "y": 368, "rx": 95, "ry": 32 },
+    "edit": { "name": "Builders yard", "icon": "🔨", "x": 290, "y": 652, "rx": 110, "ry": 34 },
+    "run": { "name": "Blacksmith", "icon": "🔥", "x": 1195, "y": 604, "rx": 85, "ry": 32 },
+    "web": { "name": "Quest road", "icon": "🐎", "x": 1015, "y": 290, "rx": 90, "ry": 32 },
+    "plan": { "name": "War table", "icon": "🏰", "x": 600, "y": 384, "rx": 90, "ry": 30 },
+    "idle": { "name": "Old oak", "icon": "🌳", "x": 800, "y": 655, "rx": 95, "ry": 34 }
+  },
+  "team": ["#b9564a", "#4b83ac", "#728d50", "#c7a04d", "#8e6d98", "#4f968e"],
+  "portal": ["#e4572e", "#f2c14e", "#8fd17f", "#2f4a25"],
+  "boss": { "name": "Dragon", "icon": "🐉" }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "Pirates",
+  "author": "Piped Creations",
+  "areas": {
+    "read": { "name": "Captain's log", "icon": "📖", "x": 358, "y": 266, "rx": 95, "ry": 24 },
+    "edit": { "name": "Shipyard", "icon": "🔨", "x": 300, "y": 660, "rx": 100, "ry": 32 },
+    "run": { "name": "Gun battery", "icon": "💣", "x": 850, "y": 412, "rx": 95, "ry": 30 },
+    "web": { "name": "Lighthouse", "icon": "🔭", "x": 1140, "y": 300, "rx": 85, "ry": 30 },
+    "plan": { "name": "Map tent", "icon": "🧭", "x": 655, "y": 670, "rx": 95, "ry": 28 },
+    "idle": { "name": "Hammocks", "icon": "💤", "x": 1150, "y": 640, "rx": 100, "ry": 48 }
+  },
+  "team": ["#c66852", "#488ba6", "#7e9a54", "#dab04f", "#9c78a4", "#4fa99c"],
+  "portal": ["#ff6b4a", "#f4c95d", "#3fd0c9", "#0f4a57"],
+  "boss": { "name": "Kraken", "icon": "🦑" }
+}

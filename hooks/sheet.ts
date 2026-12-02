@@ -1,5 +1,4 @@
 import type { House, Villager } from '../types'
-import { bossFor } from './bosses'
 import { cut, esc, portrait, RING } from './rts'
 import type { Sprite } from './rts'
 import { ACTIVITY_OF } from './rts-themes'
@@ -162,7 +161,7 @@ export function sheetSvg(a: SheetArgs) {
     // The boss: a failing test run, until the tests pass.
     const boss = home.boss
     if (boss) {
-      const look = bossFor(rts.key)
+      const look = rts.boss
       const score = `×${boss.fails} · ${span(now - boss.since)}`
       hot(8, y, w - 16, 22, `${cut(boss.cmd, 40)} has failed ${boss.fails} time${boss.fails === 1 ? '' : 's'} in a row. The boss falls when the tests pass, and drops loot.`, `${look.icon} Boss: ${look.name}`, span(now - boss.since))
       band('#ff4d4d', `<text x="16" y="${y + 15}" font-size="11.5" fill="#ffd9d9"><tspan font-weight="700" fill="#ff6b6b">${look.icon} ${look.name}</tspan> ${x(cut(boss.cmd, Math.max(8, 26 - look.name.length)))}</text>`

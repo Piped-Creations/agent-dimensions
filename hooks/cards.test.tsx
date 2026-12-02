@@ -1,9 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { House } from '../types'
-import { RTS_THEMES } from './rts-themes'
+import { fixture, listed, served } from './dimension-fixture'
 import { sheetSvg } from './sheet'
-import { spriteFor } from './sprites'
 
 const LINK = 'https://agent-dimensions.invalid/'
 type Found = { props: Record<string, unknown>; text: string }
@@ -12,6 +11,8 @@ const card = async (ui: { findAll: (q: never) => Promise<Found[]> }, name: strin
   String((await ui.findAll({ type: 'Svg' } as never)).map(s => s.props.source).find(s => String(s).includes(`>${name}</text>`)) ?? '')
 
 test('cards draw with sessions on the desktop', async ($, on) => {
+  on('fs.list', (_, e) => listed(e))
+  on('fs.read', (_, e) => served(e))
   const now = Date.now()
   const crew = [
     { id: 's1', name: 'demo', cwd: '/demo', updated: now, ended: false, stats: { model: 'claude-opus-5-5', ctxUsed: 38, ctxTokens: 76000, ctxWindow: 200000, fiveHour: 30, week: 12, usd: 1.234, xp: 7000000 }, villagers: [
@@ -49,6 +50,8 @@ test('cards draw with sessions on the desktop', async ($, on) => {
 })
 
 test('the card shows level-ups, loot, quests and badges', async ($, on) => {
+  on('fs.list', (_, e) => listed(e))
+  on('fs.read', (_, e) => served(e))
   const now = Date.now()
   const crew = [
     { id: 's2', name: 'game', cwd: '/g', updated: now, ended: false,
@@ -73,8 +76,8 @@ test('the card shows level-ups, loot, quests and badges', async ($, on) => {
 })
 
 const sheetOf = (home: House, more: Partial<Parameters<typeof sheetSvg>[0]> = {}) => {
-  const rts = RTS_THEMES.find(t => t.key === 'medieval')!
-  return sheetSvg({ home, color: '#e0a03c', sprite: spriteFor(rts.key), rts, now: Date.now(), width: 281, helperWidth: 140, basic: false, withPortrait: true, compacting: false, levelUp: false, badge: undefined, newMs: 600_000, ...more })
+  const rts = fixture('medieval')
+  return sheetSvg({ home, color: '#e0a03c', sprite: rts.sprite, rts, now: Date.now(), width: 281, helperWidth: 140, basic: false, withPortrait: true, compacting: false, levelUp: false, badge: undefined, newMs: 600_000, ...more })
 }
 
 test('a card is one safe drawing: text escaped, old reports folded into their slot, helpers half as wide', () => {
@@ -110,6 +113,8 @@ test('a card is one safe drawing: text escaped, old reports folded into their sl
 })
 
 test('a card keeps its width whatever its agents are called: long lines are cut, the name last', async ($, on) => {
+  on('fs.list', (_, e) => listed(e))
+  on('fs.read', (_, e) => served(e))
   const now = Date.now()
   const names = ['Fable livens fantasy boards', 'Review the diff for silent failures and say what is wrong', 'WWWWWWWW MMMMMMMM WWWWWWWW MMMMMMMM', '修正する地図のタイルを全部描き直す作業の続き', '🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀', 'x', 'Explore', 'a-name-with-no-spaces-in-it-at-all-that-goes-on-and-on']
   const crew = [
@@ -153,6 +158,8 @@ test('a card keeps its width whatever its agents are called: long lines are cut,
 })
 
 test('an agent\'s last words in the chat end once: no full stop after an ellipsis', async ($, on) => {
+  on('fs.list', (_, e) => listed(e))
+  on('fs.read', (_, e) => served(e))
   const now = Date.now()
   const crew = [{ id: 'other', name: 'api', cwd: '/api', updated: now, ended: false, villagers: [
     { id: 'main', label: 'Claude', type: 'main', mode: 'work', place: 'forge', since: 0, say: { text: 'Tighten loot and read the layout …', at: now, big: true } },

@@ -1,12 +1,11 @@
 import { expect, test } from 'claude-code/testing'
 import { drawBoard } from './board'
 import { MARK, rtsOverlay } from './rts'
-import { RTS_THEMES } from './rts-themes'
-import { spriteFor } from './sprites'
+import { FIXTURES } from './dimension-fixture'
 
 test('every board carries the watermark', async () => {
-  for (const t of RTS_THEMES) {
-    const { svg } = rtsOverlay(t, spriteFor(t.key), [], 900)
+  for (const t of FIXTURES) {
+    const { svg } = rtsOverlay(t, t.sprite, [], 900)
     expect(svg).toContain(MARK.name)
     expect(svg).toContain(MARK.url)
     const text = (rows: number) => drawBoard(t, 100, rows, [], 0).map(l => l.map(s => s.t).join('')).join('\n')

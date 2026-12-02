@@ -1,0 +1,15 @@
+{
+  "name": "Aliens",
+  "author": "Piped Creations",
+  "areas": {
+    "read": { "name": "Data dome", "icon": "💾", "x": 1086, "y": 368, "rx": 92, "ry": 26 },
+    "edit": { "name": "Glow garden", "icon": "🌱", "x": 290, "y": 364, "rx": 92, "ry": 28 },
+    "run": { "name": "Reactor", "icon": "💎", "x": 688, "y": 552, "rx": 112, "ry": 28 },
+    "web": { "name": "Beam pad", "icon": "🛸", "x": 688, "y": 272, "rx": 88, "ry": 28 },
+    "plan": { "name": "Star map", "icon": "🌌", "x": 1086, "y": 610, "rx": 96, "ry": 28 },
+    "idle": { "name": "Rest pods", "icon": "💤", "x": 290, "y": 614, "rx": 96, "ry": 28 }
+  },
+  "team": ["#ef8a79", "#61d5e4", "#b1dc75", "#f0cf69", "#bf93ec", "#67e4ba"],
+  "portal": ["#c084fc", "#7dffb0", "#5ee7ff", "#2a1f66"],
+  "boss": { "name": "Crater worm", "icon": "🪱" }
+}
