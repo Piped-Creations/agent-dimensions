@@ -62,6 +62,40 @@ In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add 
 2. If it reports `Successfully installed plugin: agent-dimensions`, tell the user it's installed and loads in sessions started from now on. In a new session, `/portal` opens the map.
 3. If it fails, show the user the error. Don't retry with different flags.
 
+## How to play
+
+Agent Dimensions isn't a game you steer. You play it by working in Claude Code, and the map reacts to what your sessions and agents do. Your part is to watch, and to step in when an agent needs you.
+
+1. **Open the map.** In the desktop app (Code tab) it opens by itself. In a terminal, run `/portal`. Nothing shows in the VS Code extension, mobile or claude.ai (see [Where it works](#where-it-works)).
+2. **Start working.** Every open Claude Code session becomes a character, and every subagent it launches becomes a smaller helper beside it. Each walks to the area for what it's doing: reading code, editing files, running commands, web and MCP, or planning. Idle agents wander. A bubble over each one says what it's up to.
+3. **Watch the cards.** Each session has a character sheet under the map with its level, health, focus, usage and cost. See [Cards](#cards) for what every bar means.
+4. **Answer the "!".** An agent waiting on you (a permission prompt or a question) gets an amber "!" over its head, a chime, and a system notification. Switch to that session and answer it.
+5. **Use the card buttons.**
+   - **💬 Chat** shows a session's last line and lets you reply from the card.
+   - **🧪 Potion** appears on your own card at 75% ❤ or less. Click it, then **Drink**, to compact the chat before health runs out.
+   - **More ▾** opens a medium card to its full sheet.
+   - **🏺 Artifacts** and the **🖼️ Published** tab open pages your sessions published.
+6. **Switch dimensions.** Run `/portal <name>` (for example `/portal neon`), or pick one in **⚙ Settings**. A portal plays as you step through. `/portal dimensions` lists them all.
+7. **Earn things.** Sessions gain XP and levels from tokens worked. A failing test run summons a boss, and passing tests slay it and drop loot. Finished helpers leave their reports as loot. Eight [badges](#cards) are there to earn.
+
+### Quick start
+
+```
+/portal                 open the map
+/portal dimensions      list the dimensions
+/portal medieval        step through to one
+/portal cards full      show full character sheets
+/portal layout map      show the map alone
+/portal help            every command
+```
+
+### Tips
+
+- A low **🔮 Focus** isn't a problem. It's the prompt cache cooling while a session sits idle, and it refills as you work.
+- The map shows folder names and branches. Check before you share a screenshot.
+- Sounds and notifications are separate settings. `/portal sound minimal` and `/portal notify minimal` keep only the ones that need you.
+- Desktop and terminal each remember their own dimension, and tall and wide desktop panes each remember their own layout.
+
 ## Dimensions
 
 Twelve of them. Click a picture to see it full size, cards and all.
@@ -150,6 +184,21 @@ On the desktop map, an agent waiting on you gets an amber "!" over its head.
 
 </details>
 
+## Troubleshooting
+
+<details>
+<summary><b>Common problems</b></summary>
+
+- **`/portal` says it opened, but I see nothing.** You're in the VS Code extension, mobile or claude.ai, which don't show mod panes. Use the Claude Code desktop app (Code tab) for the full map, or a terminal for the board of panels.
+- **It's not on a bigger screen or in a browser tab.** The map is a pane inside Claude Code, not a web page. Maximize the desktop app, or the terminal, and drag it to the screen you want. On the desktop, `/portal layout map` gives the map the whole pane.
+- **The command isn't found.** Check that the plugin is installed with `claude plugin list`. It loads in sessions started after the install, so start a new session.
+- **Focus is low.** That's the prompt cache cooling while a session is idle. Work in the session and it refills.
+- **A session is missing from the map.** Sessions show up once Claude Code has written their session files, so give a brand-new session a moment. On Windows, open sessions are found through PowerShell.
+- **Too noisy.** Use `/portal sound minimal`, `/portal notify minimal`, `/portal chat quiet` or `/portal intro off`.
+- **Cards crowd the map.** Try `/portal cards basic` or `/portal layout map`.
+
+</details>
+
 ## Settings
 
 `/portal` opens the map. The rest are in **⚙ Settings** under the cards, or as commands.
@@ -196,3 +245,4 @@ Claude Code itself talks to Anthropic as usual. The map and cards show folder na
 Agent Dimensions is an independent mod for Claude Code. It is not made by or affiliated with Anthropic.
 
 Free to use at home and at work. You may not sell, redistribute or rebrand it. See [LICENSE](LICENSE). Pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
+
