@@ -196,3 +196,5 @@ Claude Code itself talks to Anthropic as usual. The map and cards show folder na
 Agent Dimensions is an independent mod for Claude Code. It is not made by or affiliated with Anthropic.
 
 Free to use at home and at work. You may not sell, redistribute or rebrand it. See [LICENSE](LICENSE). Pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Testing security (make sure to close off anyone pushing to main)
