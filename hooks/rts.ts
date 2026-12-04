@@ -143,10 +143,39 @@ const gateArt = '<g id="gate"><ellipse rx="27" ry="40" fill="var(--c)" fill-opac
   + '<path class="zap" stroke="#fff" stroke-width="1.6" d="M-22 -8l-7 -4 2 -6 -9 -6M19 -18l6 -5 -1 -5 8 -5M16 24l8 3 0 6 7 4M-15 26l-6 5 1 5 -8 4"/>'
   + '<path class="zap" style="animation-delay:-.09s" stroke="var(--c)" stroke-width="2" d="M-18 -20l-6 -5 1 -5 -7 -6M23 2l7 -2 2 5 8 -1M-22 8l-8 2 -1 5 -7 2M5 -35l3 -6 -3 -4 5 -6"/></g></g>'
 
+/** How a map is drawn: everything but the first three is for a picture smaller or plainer than the pane's. */
+export type OverlayOptions = {
+  now?: number
+  /** The theme's vector map, drawn beneath the units; absent, the units alone (over a picture). */
+  map?: string
+  /** The cards and key in a column at the map's right (wide panes) instead of under it. */
+  side?: boolean
+  key?: boolean
+  /** A crowd too big to draw in full: no walking, wandering or bars. */
+  lite?: boolean
+  /** The pane's height in px, where the panel under the map may grow into it. */
+  room?: number
+  chat?: Chat
+  cards?: boolean
+  portals?: boolean
+  /** The top bar, the watermark, and the areas' names. */
+  hud?: boolean
+  mark?: boolean
+  zones?: boolean
+  /** Each session's name under its main unit. */
+  names?: boolean
+  /** A session's id: its units are ringed and its name shown. */
+  selected?: string
+  /** The most speech bubbles at once. */
+  maxBubbles?: number
+  /** How tall a unit is on screen, about. */
+  unitPx?: number
+}
+
 /** The units over a theme's map, for a pane `width` px wide. */
-/** `map`: the theme's vector map, drawn beneath the units; absent, the units alone (over a picture). */
-/** `side`: the cards and key in a column at the map's right (wide panes) instead of under it. */
-export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly House[], width: number, now = Date.now(), map?: string, side = false, showKey = true, lite = false, room = 0, chat: Chat = 'auto', withCards = true, portals = true) {
+export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly House[], width: number, options: OverlayOptions = {}) {
+  const { now = Date.now(), map, side = false, key: showKey = true, lite = false, room = 0, chat = 'auto', cards: withCards = true, portals = true,
+    hud: showHud = true, mark = true, zones = true, names = false, selected, maxBubbles = 6, unitPx = 36 } = options
   // The side column is about 22 label-widths wide, and labels are sized for the screen: settle the two together.
   // Cards that don't fit the map's height in one column take more columns.
   let sideW = 0
@@ -158,7 +187,7 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
   }
   const VB_W = MAP_W + sideW
   const screen = width / VB_W // screen px per map px
-  const s = Math.max(1, Math.min(2.4, 36 / (56 * screen))) // unit scale: about 36 px tall on screen, never smaller than the maps are built for (56)
+  const s = Math.max(1, Math.min(2.4, unitPx / (56 * screen))) // unit scale: about 36 px tall on screen, never smaller than the maps are built for (56)
   const fs = Math.max(11, 11 / screen) // label font, map units
   const height = Math.round(MAP_H * screen)
 
@@ -270,10 +299,10 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
   out.push('<rect width="100%" height="100%" fill="#0b0f18"/>')
   if (map) out.push(onClock(map, now).replace('<svg ', `<svg x="0" y="0" width="${MAP_W}" height="${MAP_H}" `))
   // The watermark, in the corner the HUD and the key leave free, beneath the units.
-  out.push(`<g id="mark" text-anchor="end" font-family="system-ui,sans-serif" font-weight="700" opacity=".92" fill="#fff" stroke="#000" stroke-width="${r1(fs / 2.6)}" stroke-linejoin="round" paint-order="stroke"><text x="${r1(MAP_W - fs)}" y="${r1(MAP_H - fs * 1.9)}" font-size="${r1(fs * 1.05)}">${MARK.name}</text><text x="${r1(MAP_W - fs)}" y="${r1(MAP_H - fs * 0.8)}" font-size="${r1(fs * 0.8)}">${MARK.url}</text></g>`)
+  if (mark) out.push(`<g id="mark" text-anchor="end" font-family="system-ui,sans-serif" font-weight="700" opacity=".92" fill="#fff" stroke="#000" stroke-width="${r1(fs / 2.6)}" stroke-linejoin="round" paint-order="stroke"><text x="${r1(MAP_W - fs)}" y="${r1(MAP_H - fs * 1.9)}" font-size="${r1(fs * 1.05)}">${MARK.name}</text><text x="${r1(MAP_W - fs)}" y="${r1(MAP_H - fs * 0.8)}" font-size="${r1(fs * 0.8)}">${MARK.url}</text></g>`)
 
   // Zone names: the map's key.
-  for (const act of theme.plain ? [] : ACTIVITIES) {
+  for (const act of theme.plain || !zones ? [] : ACTIVITIES) {
     const zn = theme.zones[act]
     const t = `${zn.name}`
     const w = t.length * fs * 0.56 + fs * 1.6
@@ -288,9 +317,10 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
     .filter(({ u }) => !placed.some(o => o.u.act === u.act && o.u.v.waiting) && speaks(level, u.main, u.v.say, now)) // a "!" in the area speaks for it
     .sort((a, b) => b.u.v.say!.at - a.u.v.say!.at)
     .filter(({ u }, k, all) => all.findIndex(o => o.u.act === u.act) === k) // the newest line in each area: bubbles don't pile up
-    .slice(0, 6)
+    .slice(0, maxBubbles)
     .map(({ u }) => u.key))
   const talk: string[] = []
+  const tags: string[] = []
   for (const { u, m } of placed) {
     // `lite` (a crowd too big to draw in full): units stand at their spots, no walking, wandering or bars.
     const walking = !lite && m.from !== undefined && now - m.t0 < m.dur
@@ -387,21 +417,28 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
       if (!pieces.has('gate')) pieces.set('gate', gateArt)
       out.push(`<g transform="translate(${r1(come.x)} ${r1(come.y - 34 * s * k)}) scale(${r1(s * k * 1.5)})"><use href="#gate" class="gate c${i}" ${since}/></g>`)
     }
-    out.push(`<g transform="translate(${r1(at.x)} ${r1(at.y)})"${walking ? ` class="walking${walk}"` : ''}>${come ? `<g class="arrive" ${since}>` : ''}${stroll ? `<g class="${wander}">` : ''}<use href="#${ringId}"/>`
-      + `<g transform="${face}">${stroll ? `<g class="${turn}">` : ''}<use href="#u-${mk}" class="c${i}"/>${walking || stroll ? '' : `<use href="#p-${u.act}" class="c${i}"/>`}${stroll ? '</g>' : ''}</g>`
+    // A picked session (in a window): a white ring round each of its units, and its name under its main one.
+    const picked = selected !== undefined && u.house.id === selected
+    const glow = picked ? `<ellipse rx="${r1(31 * s * k)}" ry="${r1(13 * s * k)}" fill="none" stroke="#fff" stroke-width="${r1(2.6 * s)}" class="ring"/>` : ''
+    const named = u.main && (names || picked) ? `<text y="${r1(fs * 1.25)}" text-anchor="middle" class="lbl"${picked ? ' style="fill:#ffe9a8"' : ''}>${esc(u.label)}</text>` : ''
+    out.push(`<g transform="translate(${r1(at.x)} ${r1(at.y)})" data-u="${esc(u.key)}"${walking ? ` class="walking${walk}"` : ''}>${come ? `<g class="arrive" ${since}>` : ''}${stroll ? `<g class="${wander}">` : ''}${glow}<use href="#${ringId}"/>`
+      + `<g transform="${face}">${stroll ? `<g class="${turn}">` : ''}<use href="#u-${mk}" class="c${i}"/>${walking || stroll ? '' : `<use href="#p-${u.act}" class="c${i}"/>`}${stroll ? '</g>' : ''}</g>${stroll ? named : ''}`
       + `${stroll ? `</g>` : lite ? '' : `<use href="#${barId}"/>`}`
       + `${bubble ? `<g transform="translate(0 ${r1(top - fs * 0.6)})"><use href="#${bubble}" class="wb"/></g>` : ''}${come ? '</g>' : ''}</g>`)
+    // Its name goes over every unit, where it stands or walks; a strolling unit carries its own.
+    if (named && !stroll) tags.push(`<g transform="translate(${r1(at.x)} ${r1(at.y)})"${walking ? ` class="${walk.trim()}"` : ''}>${named}</g>`)
     // A boss fight (a failing test run): a monster beside the session's main unit, bigger with each failed run.
     const boss = u.main ? u.house.boss : undefined
     if (boss) {
       if (!pieces.has('boss')) {
         pieces.set('boss', `<g id="boss"><ellipse rx="18" ry="5" fill="#000" fill-opacity=".3"/><g class="wb">${theme.boss.art}</g></g>`)
       }
-      const big = s * (1 + Math.min(4, boss.fails - 1) * 0.12)
+      const fails = Number(boss.fails) || 0 // a report is read as it is: only a number is drawn
+      const big = s * (1 + Math.min(4, fails - 1) * 0.12)
       // Beside the unit, on the side with room.
       const bx = at.x + (at.x > MAP_W * 0.82 ? -1 : 1) * 40 * s
       talk.push(`<g transform="translate(${r1(bx)} ${r1(at.y)})"><use href="#boss" transform="scale(${r1(big)})"/>`
-        + `<text y="${r1(-50 * big - fs * 0.2)}" text-anchor="middle" class="lbl" style="fill:#ff9d9d">${esc(cut(boss.cmd, 18))} ×${boss.fails}</text></g>`)
+        + `<text y="${r1(-50 * big - fs * 0.2)}" text-anchor="middle" class="lbl" style="fill:#ff9d9d">${esc(cut(boss.cmd, 18))} ×${fails}</text></g>`)
     }
     // Waiting for the person: an amber speech bubble with "!" over its head, bobbing.
     // Just published an artifact: a blue one with a little framed picture.
@@ -424,6 +461,7 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
       + `<g transform="translate(${r1(d.x)} ${r1(d.y - 34 * size)})"><g class="leave" ${since}><g transform="translate(0 ${r1(34 * size)}) scale(${r1(s * (d.main ? 1 : SUB_K))})"><use href="#u-${d.main ? 'm' : 's'}" class="c${c}"/></g></g></g>`)
   }
   out.push(...talk) // speech bubbles over every unit
+  out.push(...tags)
   if (pieces.size) out.push(`<defs>${[...pieces.values()].join('')}</defs>`)
   if (strolls.length) out.push(`<style>${STRIDES}${strolls.join('')}</style>`)
 
@@ -432,7 +470,7 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
   const asking = units.filter(u => u.v.waiting).length
   const hud = `${theme.title}   ${houses.length} sessions   ${units.length} agents   ${busy} busy${asking ? `   ${asking} waiting for you` : ''}`
   const hw = hud.length * fs * 0.62 + fs * 2
-  out.push(`<g><rect x="${r1(fs * 0.6)}" y="${r1(fs * 0.6)}" width="${r1(hw)}" height="${r1(fs * 2)}" rx="${r1(fs * 0.5)}" fill="#0b0f18" fill-opacity=".72" stroke="#ffffff" stroke-opacity=".25"/><text x="${r1(fs * 1.6)}" y="${r1(fs * 1.95)}" class="hud" style="white-space:pre">${esc(hud)}</text></g>`)
+  if (showHud) out.push(`<g><rect x="${r1(fs * 0.6)}" y="${r1(fs * 0.6)}" width="${r1(hw)}" height="${r1(fs * 2)}" rx="${r1(fs * 0.5)}" fill="#0b0f18" fill-opacity=".72" stroke="#ffffff" stroke-opacity=".25"/><text x="${r1(fs * 1.6)}" y="${r1(fs * 1.95)}" class="hud" style="white-space:pre">${esc(hud)}</text></g>`)
   // The roster: each session's team color and what each of its agents is doing where.
   const roster = (withCards ? houses : []).map(h => ({ // without cards (the pane draws them), only the key
     name: h.name,

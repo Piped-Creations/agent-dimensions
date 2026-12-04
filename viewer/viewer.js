@@ -1,0 +1,643 @@
+// The window's page. It reads what the mod writes (window-state.js, window-dims.js, dim-<key>.js) by adding each as a
+// script again and again, and draws it with the mod's own renderers (engine.js). It sends nothing anywhere.
+;(() => {
+  'use strict'
+  const E = window.ADEngine()
+  const BUILD = window.ADBuild || ''
+  const $ = id => document.getElementById(id)
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag)
+    if (cls) n.className = cls
+    if (text !== undefined) n.textContent = text
+    return n
+  }
+  const TEST = /[?&]test\b/.test(location.search) // the screenshots: no resizing, no reload, and a size of their own
+  const fixed = TEST && /[?&]size=(\d+)x(\d+)/.exec(location.search)
+  if (fixed) $('app').style.cssText = `width:${fixed[1]}px;height:${fixed[2]}px`
+  const view = () => (fixed ? { w: Number(fixed[1]), h: Number(fixed[2]) } : { w: innerWidth, h: innerHeight })
+  const STALE_MS = 30000
+  const TICK_MS = 2000
+  const ARTIFACT = /^https:\/\/claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9_-]+$/
+
+  // View choices only, kept for the next time: never what the map shows.
+  const LS = 'agent-dimensions:'
+  const pref = (k, v) => {
+    try {
+      if (v === undefined) return localStorage.getItem(LS + k)
+      localStorage.setItem(LS + k, v)
+    } catch (e) {}
+    return null
+  }
+
+  let state // the last good state
+  let dims = []
+  let artAt
+  const art = {} // key -> { map, sprite, boss }
+  const asked = {} // key -> when its art was asked for
+  let pick = TEST ? '' : pref('dim') || '' // '': follow Claude Code
+  let selected // a session's id
+  let tab = 'now'
+  let open = false // the panel
+  let feed = []
+  let sig = ''
+  let dirty = true
+  let settle = 0
+  let pip // the mini map's window
+  let miniEngine
+
+  // -------------------------------------------------------------------------
+  // Loading: a file page may add scripts, not fetch files.
+  // -------------------------------------------------------------------------
+  function load(src) {
+    const s = document.createElement('script')
+    s.src = `${src}?t=${Date.now()}`
+    s.onload = s.onerror = () => s.remove()
+    document.head.append(s)
+  }
+
+  window.ADState = s => {
+    if (!s || typeof s !== 'object' || !Array.isArray(s.houses)) return
+    // A newer mod wrote this: load its page, once. A mini map would close with the reload, so not while one is open.
+    if (!TEST && typeof s.build === 'string' && s.build > BUILD) {
+      if (pref('reloaded') !== s.build && !pip) {
+        pref('reloaded', s.build)
+        location.reload()
+        return
+      }
+      note(pip ? 'Updated. Close the mini map to load the new window.' : 'Updated: run /portal window again.')
+      return
+    }
+    if (s.artAt !== artAt) {
+      artAt = s.artAt
+      for (const k of Object.keys(art)) delete art[k]
+      for (const k of Object.keys(asked)) delete asked[k]
+      load('../window-dims.js')
+    }
+    const before = state
+    state = s
+    if (TEST && !before) {
+      const want = new URLSearchParams(location.hash.slice(1))
+      selected = want.get('sel') || undefined
+      tab = want.get('tab') || 'now'
+      open = !!selected || tab === 'feed'
+      layout = want.get('lay') || 'auto'
+      drawerOpen = want.get('drawer') === 'open'
+      size = want.get('size') || 'auto'
+    }
+    if (before && !before.off && !s.off) events(before, s)
+    else if (!s.off) seed(s)
+    const next = JSON.stringify([s.houses, s.dim, s.cfg, s.off])
+    if (next !== sig) {
+      sig = next
+      dirty = true
+      settle = Date.now() + 4000 // once more when the walks are over: units take up what they do there
+    }
+    refresh()
+  }
+  window.ADDims = list => {
+    if (!Array.isArray(list)) return
+    dims = list
+    menu()
+    dirty = true
+    refresh()
+  }
+  window.ADDim = (key, a) => {
+    if (typeof key !== 'string' || !a || !a.sprite) return
+    art[key] = a
+    dirty = true
+    refresh()
+  }
+
+  // -------------------------------------------------------------------------
+  // The dimension: Claude Code's, until one is picked here.
+  // -------------------------------------------------------------------------
+  function theme() {
+    const key = (pick && dims.some(d => d.key === pick) ? pick : state && state.dim) || ''
+    const d = dims.find(t => t.key === key) || dims[0]
+    if (!d) return undefined
+    const a = art[d.key]
+    if (!a) {
+      if (!asked[d.key] || Date.now() - asked[d.key] > 10000) {
+        asked[d.key] = Date.now()
+        load(`dim-${d.key}.js`)
+      }
+      return undefined
+    }
+    return { key: d.key, title: d.title, plain: d.plain, zones: d.zones, icons: [], portal: d.portal, boss: { icon: d.boss.icon, name: d.boss.name, art: a.boss }, sprite: a.sprite, map: a.map, dir: '' }
+  }
+
+  function menu() {
+    const sel = $('dim')
+    sel.textContent = ''
+    const follow = el('option', '', 'Follow Claude')
+    follow.value = ''
+    sel.append(follow)
+    for (const d of dims) {
+      const o = el('option', '', d.title + (d.mine ? ' (yours)' : ''))
+      o.value = d.key
+      sel.append(o)
+    }
+    sel.value = dims.some(d => d.key === pick) ? pick : ''
+  }
+
+  // -------------------------------------------------------------------------
+  // Who is here.
+  // -------------------------------------------------------------------------
+  const houses = () => (state && !state.off ? state.houses : [])
+  const waits = h => h.villagers.some(v => v.waiting)
+  const busy = h => h.villagers.some(v => v.mode !== 'idle')
+  // Nobody waits in a map that has stopped: its count would be old news.
+  const waiting = () => (stale() ? 0 : 1) * houses().reduce((n, h) => n + h.villagers.filter(v => v.waiting).length, 0)
+  const colorOf = (t, h) => (t ? t.sprite.colors[E.hash(h.id) % t.sprite.colors.length] : '#9aa4b0')
+  const stale = () => !state || (!state.off && Date.now() - state.at > STALE_MS)
+  const ago = ms => E.span(Math.max(0, ms))
+
+  // -------------------------------------------------------------------------
+  // The map: one picture in a shadow root of its own, so its styles and ids are its own.
+  // -------------------------------------------------------------------------
+  const mapHost = $('map')
+  const mapRoot = mapHost.attachShadow({ mode: 'open' })
+  const ratio = E.MAP_W / E.MAP_H
+  let small = false // Mini was pressed
+  let layout = (TEST ? '' : pref('layout')) || 'auto'
+  let drawerOpen = false // the drawer layouts: are the cards slid out
+  let size = (TEST ? '' : pref('size')) || 'auto' // card detail: basic, medium or full, as on the desktop
+  // Where the cards go: Auto shows them beside a wide window, under a tall one, and leaves a small one to the map.
+  const lay = () => {
+    if (isMini()) return 'map'
+    if (layout !== 'auto') return layout
+    const v = view()
+    if (v.w >= 1200) return 'side'
+    if (v.h >= 900 && v.h > v.w) return 'under'
+    return v.h > v.w ? 'dunder' : 'dside'
+  }
+  const isMini = () => small || view().w < 360 || view().h < 230
+  const isOver = () => view().w < 1100
+
+  /** What a map this wide shows: the smaller it is, the less is on it. */
+  function options(t, width, mini) {
+    const small = width < 600
+    return {
+      now: Date.now(), map: t.map, cards: false, portals: true,
+      key: !mini && state.cfg.key !== false && width >= 820,
+      chat: mini ? 'off' : state.cfg.chat,
+      hud: !mini && !small, zones: !mini && !small, mark: !mini,
+      names: true, selected: mini ? undefined : selected,
+      maxBubbles: small ? 2 : 6,
+      unitPx: mini ? 20 : small ? 26 : 36,
+    }
+  }
+
+  function paint(root, engine, w, h, mini) {
+    const t = theme()
+    if (!t || !state) return false
+    const width = Math.max(120, Math.floor(Math.min(w, h * ratio)))
+    const r = engine.rtsOverlay(t, t.sprite, houses(), width, options(t, width, mini))
+    root.innerHTML = `<style>svg{display:block;width:100%;height:100%}[data-u]{cursor:pointer}</style>${r.svg}`
+    return true
+  }
+
+  function draw() {
+    const stage = $('stage')
+    const mini = isMini()
+    document.body.classList.toggle('mini', mini)
+    const l = lay()
+    for (const k of ['side', 'under', 'cards', 'dside', 'dunder']) document.body.classList.toggle(`lay-${k}`, l === k)
+    document.body.classList.toggle('over', isOver() || l === 'side' || l === 'cards')
+    document.body.classList.toggle('narrow', view().w < 600)
+    document.body.classList.toggle('stale', stale() || !!(state && state.off))
+    if (document.hidden && !pip) return
+    if (paint(mapRoot, E, stage.clientWidth, stage.clientHeight, mini)) dirty = false
+    if (pip) paintMini()
+  }
+
+  mapHost.addEventListener('pointerdown', e => {
+    const hit = e.composedPath().find(n => n.dataset && n.dataset.u)
+    if (hit) {
+      const h = houses().find(x => hit.dataset.u.startsWith(`${x.id}:`))
+      if (h) return choose(h.id)
+    }
+    if (open && isOver()) shut()
+  })
+
+  // -------------------------------------------------------------------------
+  // The bar under the map: the counts, a chip for each session, the dimension, the feed, the mini map.
+  // -------------------------------------------------------------------------
+  function chips() {
+    const t = theme()
+    const list = [...houses()].sort((a, b) => Number(waits(b)) - Number(waits(a)))
+    const n = waiting()
+    const crew = list.reduce((k, h) => k + h.villagers.filter(v => v.mode !== 'idle').length, 0)
+    $('counts').textContent = view().w < 600 ? `${list.length} · ${crew} busy` : `${list.length} ${list.length === 1 ? 'session' : 'sessions'} · ${crew} busy${n ? ` · ${n} waiting` : ''}`
+    $('counts').title = 'Sessions, and agents at work'
+    $('pipbtn').textContent = view().w < 600 ? 'Mini' : 'Mini map'
+    const box = $('chips')
+    box.textContent = ''
+    for (const h of list) {
+      const w = waits(h)
+      const b = el('button', `chip${w ? ' wait' : busy(h) ? ' busy' : ''}${h.id === selected && open ? ' on' : ''}`)
+      b.title = `${h.name}: ${w ? 'needs you' : busy(h) ? 'at work' : 'resting'}`
+      const dot = el('i')
+      dot.style.background = colorOf(t, h)
+      b.append(dot, el('b', '', h.name), el('s', '', w ? '!' : busy(h) ? '●' : 'z'))
+      b.addEventListener('pointerdown', () => choose(h.id))
+      box.append(b)
+    }
+    const bar = $('minibar')
+    bar.className = n ? 'wait' : ''
+    bar.textContent = (n ? `${n} ${n === 1 ? 'needs' : 'need'} you` : `${list.length} ${list.length === 1 ? 'session' : 'sessions'} · ${crew} busy`) + (small ? ' · click to enlarge' : '')
+  }
+
+  // -------------------------------------------------------------------------
+  // The panel: a session's agents now, its sheet, or the feed.
+  // -------------------------------------------------------------------------
+  function choose(id) {
+    selected = id
+    open = true
+    if (tab === 'feed') tab = 'now'
+    dirty = true
+    refresh()
+  }
+  function shut() {
+    open = false
+    selected = undefined
+    dirty = true
+    refresh()
+  }
+
+  const sheetRoot = (() => {
+    const host = el('div')
+    host.id = 'sheet'
+    host.attachShadow({ mode: 'open' })
+    return host
+  })()
+
+  // Every session's card, waiting ones first: click one to follow it on the map.
+  const cards = new Map()
+  function deck() {
+    const d = $('deck')
+    const l = lay()
+    $('lay').value = layout
+    $('size').value = size
+    d.hidden = l === 'map'
+    const drawer = l === 'dside' || l === 'dunder'
+    document.body.classList.toggle('dopen', drawer && drawerOpen)
+    const n = waiting()
+    $('dhandle').innerHTML = ''
+    $('dhandle').append(document.createTextNode(drawerOpen ? (l === 'dside' ? 'Cards ▸' : '▾ Cards') : (l === 'dside' ? '◂ Cards' : '▴ Cards')))
+    if (n) $('dhandle').append(el('span', 'n', ` ${n}!`))
+    if (d.hidden || (drawer && !drawerOpen)) return
+    const t = theme()
+    if (!t || !state) return
+    const now = Date.now()
+    // Auto: basic beside or under the map, full when the cards have the window.
+    const sz = size !== 'auto' ? size : l === 'cards' ? 'full' : drawer ? 'medium' : 'basic'
+    const w = sz === 'full' ? 300 : l === 'side' ? 260 : 250
+    d.style.setProperty('--deckw', `${w + 16}px`)
+    const list = [...houses()].sort((a, b) => Number(waits(b)) - Number(waits(a)))
+    const keep = []
+    for (const h of list) {
+      let c = cards.get(h.id)
+      if (!c) {
+        c = el('div', 'card')
+        c.attachShadow({ mode: 'open' })
+        c.addEventListener('pointerdown', () => choose(h.id))
+        cards.set(h.id, c)
+      }
+      const st = h.stats
+      const s = E.sheetSvg({
+        home: h, color: colorOf(t, h), sprite: t.sprite, rts: t, now, width: w, helperWidth: Math.round(w / 2), basic: sz === 'basic', medium: sz === 'medium', withPortrait: true, compacting: false,
+        levelUp: !!(st && st.levelUpAt && now - st.levelUpAt < 90000), badge: h.newBadge && now - h.newBadge.at < 300000 ? h.newBadge.id : undefined, newMs: 600000,
+      })
+      c.shadowRoot.innerHTML = `<style>svg{display:block}</style>${s.svg}`
+      c.className = `card${waits(h) ? ' wait' : ''}${h.id === selected && open ? ' on' : ''}`
+      keep.push(c)
+    }
+    for (const id of [...cards.keys()]) if (!list.some(h => h.id === id)) cards.delete(id)
+    d.replaceChildren(...keep)
+    if (l === 'dunder') document.body.style.setProperty('--deckh', `${d.offsetHeight}px`)
+  }
+
+  function panel() {
+    const p = $('panel')
+    const t = theme()
+    const h = houses().find(x => x.id === selected)
+    if (selected && !h) selected = undefined
+    if (!h && tab !== 'feed') open = false
+    p.hidden = !open
+    if (!open) return
+    const now = Date.now()
+    for (const b of $('tabs').children) {
+      b.className = b.dataset.tab === tab ? 'on' : ''
+    }
+    $('tabs').hidden = !h
+    p.classList.toggle('tall', tab !== 'now')
+    // Over a small map it sits away from the session it is about.
+    const main = h && h.villagers.find(v => v.id === 'main')
+    const zone = t && main && t.zones[E.ACTIVITY_OF[main.place || 'home']]
+    p.classList.toggle('top', tab === 'now' && !!zone && zone.y >= E.MAP_H / 2)
+    $('hue').style.background = h ? colorOf(t, h) : '#c9a85a'
+    $('hue').hidden = !h
+    $('who').textContent = h ? h.name : 'Feed'
+    const st = h && h.stats
+    $('sub').textContent = h ? [st && st.xp ? `Lv ${E.levelOf(st.xp)}` : '', st ? E.modelName(st.model) || '' : '', h.journal ? h.journal.branch : ''].filter(Boolean).join(' · ') : ''
+    const body = $('body')
+    if (tab === 'sheet' && h && t) {
+      const s = E.sheetSvg({
+        home: h, color: colorOf(t, h), sprite: t.sprite, rts: t, now, width: 306, helperWidth: 150, basic: false, withPortrait: true, compacting: false,
+        levelUp: !!(st && st.levelUpAt && now - st.levelUpAt < 90000), badge: h.newBadge && now - h.newBadge.at < 300000 ? h.newBadge.id : undefined, newMs: 600000,
+      })
+      sheetRoot.shadowRoot.innerHTML = `<style>svg{display:block}</style>${s.svg}`
+      body.replaceChildren(sheetRoot)
+      return
+    }
+    const rows = []
+    if (tab === 'feed' || !h) {
+      if (!feed.length) rows.push(el('div', 'empty', 'Nothing has happened yet.'))
+      for (const f of feed) {
+        const r = el('div', 'row')
+        const dot = el('i')
+        dot.style.background = f.id && t ? colorOf(t, f) : '#9aa4b0'
+        const what = el('span', '', f.text)
+        what.style.color = '#c9d1dd'
+        r.append(dot, what, el('em', '', `${ago(now - f.at)} ago`))
+        rows.push(r)
+      }
+    } else {
+      for (const v of h.villagers) {
+        const at = t ? E.spot(t, v) : { dot: '#9aa4b0', text: '' }
+        const r = el('div', `row${v.waiting ? ' wait' : ''}`)
+        const dot = el('i')
+        dot.style.background = at.dot
+        const said = v.say && now - v.say.at < 120000 ? `"${v.say.text}"` : ''
+        r.append(dot, el('b', '', v.id === 'main' ? 'Claude' : v.label || v.type || 'agent'), el('span', '', v.waiting ? 'needs you' : [at.text, said].filter(Boolean).join('  ')), el('em', '', v.since ? ago(now - v.since) : ''))
+        rows.push(r)
+      }
+      if (h.boss) rows.push(el('div', 'line', `Boss: ${t ? t.boss.name : ''}  ${h.boss.cmd}  ×${h.boss.fails}`))
+      const q = h.quests || []
+      const bits = [q.length ? `Quests ${q.filter(x => x.status === 'completed').length}/${q.length}` : '', (h.loot || []).length ? `Loot ${h.loot.length}` : '', h.journal ? `${h.journal.changed} not committed` : ''].filter(Boolean)
+      if (bits.length) rows.push(el('div', 'line', bits.join(' · ')))
+      for (const a of (h.artifacts || []).slice(0, 3)) {
+        if (!ARTIFACT.test(a.url)) continue
+        const line = el('div', 'line', 'Published: ')
+        const link = el('a', '', a.title)
+        link.href = a.url
+        link.target = '_blank'
+        link.rel = 'noopener noreferrer'
+        line.append(link)
+        rows.push(line)
+      }
+    }
+    body.replaceChildren(...rows)
+  }
+
+  for (const b of $('tabs').children) {
+    b.addEventListener('pointerdown', () => {
+      tab = b.dataset.tab
+      refresh()
+    })
+  }
+  $('close').addEventListener('pointerdown', shut)
+  $('feedbtn').addEventListener('pointerdown', () => {
+    if (open && tab === 'feed') return shut()
+    tab = 'feed'
+    open = true
+    refresh()
+  })
+  $('dhandle').addEventListener('click', () => {
+    drawerOpen = !drawerOpen
+    refresh()
+  })
+  $('size').addEventListener('change', e => {
+    size = e.target.value
+    pref('size', size)
+    dirty = true
+    refresh()
+  })
+  $('lay').addEventListener('change', e => {
+    layout = e.target.value
+    pref('layout', layout)
+    dirty = true
+    refresh()
+  })
+  $('dim').addEventListener('change', e => {
+    pick = e.target.value
+    pref('dim', pick)
+    dirty = true
+    refresh()
+  })
+  addEventListener('keydown', e => {
+    if (e.key === 'Escape' && open) shut()
+    else if (e.key === 'Escape' && drawerOpen) { drawerOpen = false; refresh() }
+  })
+
+  // -------------------------------------------------------------------------
+  // The feed: what the reports say happened lately, then what changes from one state to the next.
+  // -------------------------------------------------------------------------
+  function say(h, text, at) {
+    feed.unshift({ at: at || Date.now(), text, id: h.id })
+    if (feed.length > 100) feed.length = 100
+  }
+  const badgeName = id => (E.BADGES[id] ? E.BADGES[id].name : id)
+
+  function seed(s) {
+    feed = []
+    const day = Date.now() - 86400000
+    for (const h of s.houses) {
+      for (const l of h.loot || []) if (l.at > day) say(h, `${h.name} got loot: ${l.icon} ${l.name}`, l.at)
+      for (const a of h.artifacts || []) if (a.at > day) say(h, `${h.name} published ${a.title}`, a.at)
+      if (h.boss && h.boss.since > day) say(h, `A boss stands before ${h.name}: ${h.boss.cmd}`, h.boss.since)
+      if (h.stats && h.stats.levelUpAt > day) say(h, `${h.name} reached Lv ${E.levelOf(h.stats.xp || 0)}`, h.stats.levelUpAt)
+      if (h.newBadge && h.newBadge.at > day) say(h, `${h.name} earned ${badgeName(h.newBadge.id)}`, h.newBadge.at)
+      for (const v of h.villagers) if (v.id !== 'main' && v.since > day) say(h, `${v.label || v.type || 'A helper'} joined ${h.name}`, v.since)
+    }
+    feed.sort((a, b) => b.at - a.at)
+  }
+
+  function events(a, b) {
+    const n0 = feed.length && feed[0]
+    const old = new Map(a.houses.map(h => [h.id, h]))
+    for (const h of b.houses) {
+      const was = old.get(h.id)
+      old.delete(h.id)
+      if (!was) {
+        say(h, `${h.name} arrived`)
+        continue
+      }
+      const crew = new Map(was.villagers.map(v => [v.id, v]))
+      for (const v of h.villagers) {
+        const w = crew.get(v.id)
+        crew.delete(v.id)
+        const name = v.id === 'main' ? h.name : `${v.label || v.type || 'A helper'} (${h.name})`
+        if (!w && v.id !== 'main') say(h, `${v.label || v.type || 'A helper'} joined ${h.name}`)
+        if (v.waiting && !(w && w.waiting)) say(h, `${name} needs you`)
+        if (w && w.waiting && !v.waiting) say(h, `${name} was answered`)
+      }
+      for (const v of crew.values()) if (v.id !== 'main') say(h, `${v.label || v.type || 'A helper'} left ${h.name}`)
+      if (h.boss && !was.boss) say(h, `A boss stands before ${h.name}: ${h.boss.cmd}`)
+      else if (h.boss && was.boss && h.boss.fails > was.boss.fails) say(h, `${h.name}'s boss grew: ×${h.boss.fails}`)
+      else if (!h.boss && was.boss) say(h, `${h.name} defeated its boss`)
+      const loot = h.loot && h.loot[0]
+      if (loot && loot.at > ((was.loot && was.loot[0] && was.loot[0].at) || 0) && loot.icon !== '👹') say(h, `${h.name} got loot: ${loot.icon} ${loot.name}`)
+      if (h.stats && h.stats.levelUpAt && h.stats.levelUpAt !== (was.stats && was.stats.levelUpAt)) say(h, `${h.name} reached Lv ${E.levelOf(h.stats.xp || 0)}`)
+      if (h.newBadge && h.newBadge.id !== (was.newBadge && was.newBadge.id)) say(h, `${h.name} earned ${badgeName(h.newBadge.id)}`)
+      const seen = new Set((was.artifacts || []).map(x => x.url))
+      for (const x of h.artifacts || []) if (!seen.has(x.url)) say(h, `${h.name} published ${x.title}`)
+    }
+    for (const h of old.values()) say(h, `${h.name} left`)
+    if (feed.length && feed[0] !== n0) ticker(feed[0].text)
+  }
+
+  function ticker(text) {
+    const t = $('ticker')
+    t.hidden = true
+    t.textContent = text
+    void t.offsetWidth // so the fade starts over
+    t.hidden = false
+  }
+  $('ticker').addEventListener('animationend', () => { $('ticker').hidden = true })
+
+  // -------------------------------------------------------------------------
+  // The title and the icon: how many agents wait for the person, seen from the taskbar.
+  // -------------------------------------------------------------------------
+  let badge = -1
+  const icon = document.createElement('link')
+  icon.rel = 'icon'
+  document.head.append(icon)
+  function alertMark() {
+    const n = waiting()
+    if (n === badge) return
+    badge = n
+    document.title = n ? `(${n}) Agent Dimensions` : 'Agent Dimensions'
+    const c = document.createElement('canvas')
+    c.width = c.height = 64
+    const g = c.getContext('2d')
+    // A portal: a dark oval with a bright rim.
+    g.fillStyle = '#12061f'
+    g.strokeStyle = '#b06bff'
+    g.lineWidth = 7
+    g.beginPath()
+    g.ellipse(32, 32, 19, 27, 0, 0, Math.PI * 2)
+    g.fill()
+    g.stroke()
+    g.strokeStyle = '#ffd166'
+    g.lineWidth = 2.5
+    g.beginPath()
+    g.ellipse(32, 32, 12, 19, 0, 0, Math.PI * 2)
+    g.stroke()
+    if (n) {
+      g.fillStyle = '#ff3b30'
+      g.beginPath()
+      g.arc(44, 20, 19, 0, Math.PI * 2)
+      g.fill()
+      g.fillStyle = '#fff'
+      g.font = '800 28px "Segoe UI",system-ui,sans-serif'
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      g.fillText(n > 9 ? '9+' : String(n), 44, 22)
+    }
+    icon.href = c.toDataURL('image/png')
+  }
+
+  function need() {
+    const b = $('need')
+    const asking = stale() ? [] : houses().filter(waits)
+    b.hidden = asking.length === 0 || (open && asking.some(h => h.id === selected))
+    if (b.hidden) return
+    b.textContent = asking.length === 1 ? `${asking[0].name} needs you` : `${asking.length} sessions need you`
+    b.dataset.id = asking[0].id
+  }
+  $('need').addEventListener('pointerdown', e => choose(e.currentTarget.dataset.id))
+
+  function note(text) {
+    const n = $('note')
+    n.hidden = !text
+    n.textContent = text || ''
+  }
+
+  // -------------------------------------------------------------------------
+  // The mini map: a small window that stays on top (Edge and Chrome), with a map of its own.
+  // -------------------------------------------------------------------------
+  // One window: Mini shrinks this one to a small map (the browser may keep it as is: the layout turns small either way),
+  // and a click on the small map's bar brings it back.
+  let wasSize
+  $('pipbtn').hidden = false
+  $('pipbtn').addEventListener('click', () => {
+    wasSize = [outerWidth, outerHeight]
+    small = true
+    try { resizeTo(360, 250) } catch (e) {}
+    dirty = true
+    refresh()
+  })
+  $('minibar').addEventListener('click', () => {
+    if (!small) return
+    small = false
+    try { if (wasSize) resizeTo(wasSize[0], wasSize[1]) } catch (e) {}
+    dirty = true
+    refresh()
+  })
+  function paintMini() {}
+
+  // -------------------------------------------------------------------------
+  // Each tick: read the state again, and say so when it has stopped coming.
+  // -------------------------------------------------------------------------
+  function refresh() {
+    if (state && state.off) note('Stopped. Run /portal window to start it again.')
+    else if (!state) note(Date.now() - started > 5000 ? 'Waiting for Claude Code. Run /portal window in a session.' : '')
+    else if (stale()) note(`Claude Code isn't running. Last seen ${ago(Date.now() - state.at)} ago.`)
+    else note('')
+    alertMark()
+    chips()
+    deck()
+    panel()
+    need()
+    if (dirty || (settle && Date.now() >= settle)) {
+      if (settle && Date.now() >= settle) settle = 0
+      draw()
+    } else {
+      document.body.classList.toggle('stale', stale() || !!(state && state.off))
+    }
+  }
+
+  const started = Date.now()
+  function tick() {
+    load('../window-state.js')
+    refresh()
+  }
+
+  // The map is drawn again for the room it has, whatever changed that: the window, or the panel beside it.
+  let sized
+  new ResizeObserver(() => {
+    clearTimeout(sized)
+    sized = setTimeout(() => {
+      dirty = true
+      refresh()
+    }, 120)
+  }).observe($('stage'))
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      dirty = true
+      refresh()
+    }
+  })
+
+  // A window of its own opens at a size that suits the map, the first time; after that the browser remembers.
+  if (!TEST && !pref('sized')) {
+    pref('sized', '1')
+    try { resizeTo(900, 560) } catch (e) {}
+  }
+
+  // A page's own timers slow to a crawl in a window nobody is looking at, and the count on its icon would be late:
+  // a worker's do not.
+  let ticking = false
+  try {
+    const worker = new Worker(URL.createObjectURL(new Blob([`setInterval(()=>postMessage(0),${TICK_MS})`], { type: 'text/javascript' })))
+    worker.onmessage = () => {
+      ticking = true
+      tick()
+    }
+  } catch (e) {}
+  setInterval(() => { if (!ticking) tick() }, TICK_MS)
+  load('../window-dims.js')
+  tick()
+})()
