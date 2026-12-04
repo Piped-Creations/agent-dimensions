@@ -123,6 +123,8 @@ Twelve of them. Click a picture to see it full size, cards and all.
 </tr>
 </table>
 
+**Make your own:** a dimension is a folder of pictures and settings, no code. Describe one and Claude makes it (`/agent-dimensions:make-dimension a moon base`), or draw it yourself; share it, or send it in a pull request. See [dimensions/README.md](dimensions/README.md).
+
 ## Cards
 
 <img src="screenshots/cards.jpg" width="640" alt="A full card with a boss fight, loot, badges and quests, beside two medium cards: one leveling up, one waiting for you">
@@ -244,5 +246,4 @@ Claude Code itself talks to Anthropic as usual. The map and cards show folder na
 
 Agent Dimensions is an independent mod for Claude Code. It is not made by or affiliated with Anthropic.
 
-Free to use at home and at work. You may not sell, redistribute or rebrand it. See [LICENSE](LICENSE). Pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
-
+Free to use at home and at work. No one may sell it, or anything made from or for it, dimensions included. You may not redistribute or rebrand it; you may share dimensions you make, free. See [LICENSE](LICENSE). Pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).

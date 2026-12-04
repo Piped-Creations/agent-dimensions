@@ -2,11 +2,10 @@ import { expect, test } from 'claude-code/testing'
 
 import { portalSvg } from './portal'
 import { rtsOverlay } from './rts'
-import { RTS_THEMES } from './rts-themes'
-import { spriteFor } from './sprites'
+import { FIXTURES, fixture, listed, served } from './dimension-fixture'
 
 test('every dimension has a portal, with a title screen on opening', () => {
-  for (const t of RTS_THEMES) {
+  for (const t of FIXTURES) {
     const intro = portalSvg(t, 1200, 670)
     expect(intro).toContain('AGENT DIMENSIONS')
     expect(intro).toContain(`STEPPING THROUGH TO ${t.title.toUpperCase()}`)
@@ -20,6 +19,8 @@ test('every dimension has a portal, with a title screen on opening', () => {
 
 for (const intro of [undefined, false]) {
   test(`the portal plays once on opening and once on switching (setting: ${intro ?? 'default'})`, async ($, on) => {
+    on('fs.list', (_, e) => listed(e))
+    on('fs.read', (_, e) => served(e))
     let theme = 'neon'
     let map = ''
     const waits: number[] = []
@@ -58,10 +59,10 @@ for (const intro of [undefined, false]) {
 }
 
 test('a new agent steps out of a portal once; those there at first, and with portals off, do not', () => {
-  const t = RTS_THEMES.find(one => one.key === 'reef')!
+  const t = fixture('reef')
   const agent = (id: string) => ({ id, label: id, type: id === 'main' ? 'main' : 'x', mode: 'work', place: 'forge', since: 0 })
   const draw = (ids: string[], now: number, portals = true) =>
-    rtsOverlay(t, spriteFor(t.key), [{ id: 's', name: 's', cwd: '/', updated: now, ended: false, villagers: ids.map(agent) } as never], 900, now, undefined, false, true, false, 0, 'auto', false, portals).svg
+    rtsOverlay(t, t.sprite, [{ id: 's', name: 's', cwd: '/', updated: now, ended: false, villagers: ids.map(agent) } as never], 900, now, undefined, false, true, false, 0, 'auto', false, portals).svg
   const gates = (svg: string) => svg.split('href="#gate"').length - 1
   expect(gates(draw(['main'], 1000))).toBe(0)
   expect(gates(draw(['main', 'a'], 2000))).toBe(1)
@@ -79,6 +80,8 @@ test('a new agent steps out of a portal once; those there at first, and with por
 })
 
 test('a draw begun before the dimension changed, and done after, does not step back to it', async ($, on) => {
+  on('fs.list', (_, e) => listed(e))
+  on('fs.read', (_, e) => served(e))
   let theme = 'neon'
   let slow: Promise<void> | undefined
   let played = -1

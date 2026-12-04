@@ -1,0 +1,15 @@
+{
+  "name": "Trippy",
+  "author": "Piped Creations",
+  "areas": {
+    "read": { "name": "Book Shroom", "icon": "🍄", "x": 333, "y": 308, "rx": 85, "ry": 34 },
+    "edit": { "name": "Paint Pools", "icon": "🎨", "x": 333, "y": 508, "rx": 88, "ry": 35 },
+    "run": { "name": "Rainbow Wheel", "icon": "🌈", "x": 1043, "y": 508, "rx": 88, "ry": 35 },
+    "web": { "name": "Web Portal", "icon": "🌀", "x": 1043, "y": 308, "rx": 85, "ry": 34 },
+    "plan": { "name": "Third Eye", "icon": "🔮", "x": 688, "y": 222, "rx": 85, "ry": 32 },
+    "idle": { "name": "Cloud Lounge", "icon": "💤", "x": 688, "y": 606, "rx": 100, "ry": 34 }
+  },
+  "team": ["#ef87b5", "#77d6ed", "#c1e981", "#f2ce78", "#bc9aea", "#6ce2bd"],
+  "portal": ["#ff5fd2", "#ffe14d", "#5ff5e1", "#4a1fa8"],
+  "boss": { "name": "Bad trip", "icon": "🍄" }
+}

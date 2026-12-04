@@ -1,0 +1,47 @@
+# Checks a pull request that adds or changes a dimension. It runs the checker from the main branch, never anything from
+# the pull request: the pull request's files are only read, as data. No secrets, and the token can only read.
+name: Dimension check
+
+on:
+  pull_request_target:
+    paths: ['dimensions/**']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the main branch (the checker)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Fetch the pull request, without checking it out
+        run: git fetch --no-tags origin "+refs/pull/${{ github.event.pull_request.number }}/head:refs/pr/head"
+
+      - name: One dimension folder, nothing else
+        id: scope
+        run: |
+          base=$(git merge-base HEAD refs/pr/head)
+          git diff --no-renames --name-status "$base" refs/pr/head > "$RUNNER_TEMP/changed.txt"
+          name=$(node tools/pr-scope.mjs < "$RUNNER_TEMP/changed.txt")
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Check the folder by the mod's own rules
+        run: |
+          mkdir "$RUNNER_TEMP/pr"
+          if git cat-file -e "refs/pr/head:dimensions/${{ steps.scope.outputs.name }}" 2>/dev/null; then
+            git archive refs/pr/head "dimensions/${{ steps.scope.outputs.name }}" | tar -x -C "$RUNNER_TEMP/pr"
+            node tools/check.mjs "$RUNNER_TEMP/pr/dimensions/${{ steps.scope.outputs.name }}"
+          else
+            echo "The pull request removes dimensions/${{ steps.scope.outputs.name }}."
+          fi

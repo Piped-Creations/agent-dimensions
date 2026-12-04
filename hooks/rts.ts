@@ -1,9 +1,9 @@
 import type { House, Villager } from '../types'
-import { bossFor } from './bosses'
 import { ACTIVITY_OF, WHAT } from './rts-themes'
 import { chatLevel, SAY_MS, speaks } from './say'
 import type { Chat } from './say'
-import type { Activity, RtsTheme, Zone } from './rts-themes'
+import type { Activity, RtsTheme, Sprite, Zone } from './rts-themes'
+export type { Sprite }
 
 // The RTS look: a painted map (drawn beneath as a picture) and, over it, one SVG
 // of units: selection rings, themed characters doing their activity, names,
@@ -18,15 +18,6 @@ const SPEED = 230 // map px a second
 const SUB_K = 1.25 // helper units' extra scale
 const ROOMY = 12 // units a zone holds at full spacing; more pack closer
 const ACTIVITIES: Activity[] = ['read', 'edit', 'run', 'web', 'plan', 'idle']
-
-/** A theme's characters: SVG fragments with feet at (0,0), `{C}`/`{C2}` for team colors. */
-export type Sprite = {
-  defs: string
-  main: string
-  sub: string
-  props: Record<Activity, string>
-  colors: string[]
-}
 
 export const RING: Record<Activity, string> = {
   read: '#3bb8ff',
@@ -404,7 +395,7 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
     const boss = u.main ? u.house.boss : undefined
     if (boss) {
       if (!pieces.has('boss')) {
-        pieces.set('boss', `<g id="boss"><ellipse rx="18" ry="5" fill="#000" fill-opacity=".3"/><g class="wb">${bossFor(theme.key).art}</g></g>`)
+        pieces.set('boss', `<g id="boss"><ellipse rx="18" ry="5" fill="#000" fill-opacity=".3"/><g class="wb">${theme.boss.art}</g></g>`)
       }
       const big = s * (1 + Math.min(4, boss.fails - 1) * 0.12)
       // Beside the unit, on the side with room.

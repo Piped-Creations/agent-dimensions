@@ -1,0 +1,15 @@
+{
+  "name": "Reef",
+  "author": "Piped Creations",
+  "areas": {
+    "read": { "name": "Sunken temple", "icon": "📜", "x": 270, "y": 320, "rx": 120, "ry": 32 },
+    "edit": { "name": "Coral garden", "icon": "🐠", "x": 280, "y": 632, "rx": 112, "ry": 30 },
+    "run": { "name": "Sub dock", "icon": "🔧", "x": 1085, "y": 644, "rx": 125, "ry": 30 },
+    "web": { "name": "Shipwreck", "icon": "🦀", "x": 1095, "y": 312, "rx": 115, "ry": 28 },
+    "plan": { "name": "Bubble dome", "icon": "🐙", "x": 688, "y": 404, "rx": 98, "ry": 28 },
+    "idle": { "name": "Clam beds", "icon": "🐚", "x": 688, "y": 664, "rx": 120, "ry": 26 }
+  },
+  "team": ["#ed9b83", "#8dd6f0", "#b4d782", "#f0cf7d", "#c7a4df", "#83e1c4"],
+  "portal": ["#ff8fa3", "#ffd166", "#4de3d0", "#0a4a5c"],
+  "boss": { "name": "Shark", "icon": "🦈" }
+}

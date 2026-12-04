@@ -1,8 +1,11 @@
 import { expect, test } from 'claude-code/testing'
 
 import { audible, soundMode } from './settings'
+import { listed, served } from './dimension-fixture'
 
 test("a finished turn plays the theme's done sound, and /portal sound off silences it", async ($, on) => {
+  on('fs.list', (_, e) => listed(e))
+  on('fs.read', (_, e) => served(e))
   const played: string[] = []
   let soundOn: boolean | string | undefined
   on('audio.play', (_, e) => { played.push(String((e as { clip?: { asset?: string } }).clip?.asset ?? JSON.stringify(e))); return { value: undefined } as never })
@@ -11,11 +14,11 @@ test("a finished turn plays the theme's done sound, and /portal sound off silenc
   on('store.set', (_, e) => { if ((e as { key?: string }).key === 'sound') soundOn = (e as { value?: boolean | string }).value; return { value: undefined } as never })
   on('turn.complete', () => ({ text: '' }) as never)
   on('ui.toast', () => ({ value: undefined }) as never)
-  const settle = async () => { for (let i = 0; i < 50; i++) await Promise.resolve() }
+  const settle = async () => { for (let i = 0; i < 500; i++) await Promise.resolve() }
 
   await $.turn.complete({ answer: 'ok', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as never)
   await settle()
-  expect(played.some(p => p.includes('sounds/cats/done.wav'))).toBe(true)
+  expect(played.some(p => p.includes('dimensions/cats/sounds/done.wav'))).toBe(true)
 
   soundOn = false
   played.length = 0
@@ -28,6 +31,8 @@ test("a finished turn plays the theme's done sound, and /portal sound off silenc
 })
 
 test('minimal sound keeps what needs the person: a turn done, an agent waiting', async ($, on) => {
+  on('fs.list', (_, e) => listed(e))
+  on('fs.read', (_, e) => served(e))
   const played: string[] = []
   on('audio.play', (_, e) => { played.push(String((e as { clip?: { asset?: string } }).clip?.asset ?? JSON.stringify(e))); return { value: undefined } as never })
   on('state.get', (_, e) => ({ value: (e as { key?: string }).key === 'theme' ? { value: 'cats', version: 1 } : { value: undefined, version: 0 } }) as never)
@@ -35,8 +40,8 @@ test('minimal sound keeps what needs the person: a turn done, an agent waiting',
   on('turn.complete', () => ({ text: '' }) as never)
   on('ui.toast', () => ({ value: undefined }) as never)
   await $.turn.complete({ answer: 'ok', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as never)
-  for (let i = 0; i < 50; i++) await Promise.resolve()
-  expect(played.some(p => p.includes('sounds/cats/done.wav'))).toBe(true)
+  for (let i = 0; i < 500; i++) await Promise.resolve()
+  expect(played.some(p => p.includes('dimensions/cats/sounds/done.wav'))).toBe(true)
   // The game's own sounds (a level, loot) stay quiet.
   expect(['alert', 'done', 'level', 'loot'].filter(kind => audible('minimal', kind))).toEqual(['alert', 'done'])
   expect(['alert', 'done', 'level', 'loot'].filter(kind => audible('all', kind))).toHaveLength(4)

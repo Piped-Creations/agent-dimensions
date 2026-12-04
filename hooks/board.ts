@@ -1,11 +1,9 @@
 import type { House } from '../types'
-import { bossFor } from './bosses'
 import { ACTIVITY_OF, WHAT } from './rts-themes'
 import type { Activity, RtsTheme } from './rts-themes'
 import { hash, MARK, RING } from './rts'
 import { SAY_MS } from './say'
 import { hpColor, levelOf, LOW_HP, sessionHp } from './stats'
-import { spriteFor } from './sprites'
 
 /** A run of text in one style, and a line of them. */
 export type Seg = { t: string; c?: string; b?: boolean; d?: boolean }
@@ -16,20 +14,6 @@ export type Line = Seg[]
 
 const ACTS: Activity[] = ['read', 'edit', 'run', 'web', 'plan', 'idle']
 /** Icons per theme, in ACTS order. Each is a two-column emoji (no variation selectors). */
-const ICONS: Record<string, string[]> = {
-  dashboard: ['📖', '📝', '💻', '🌐', '🧭', '💤'],
-  tribe: ['🎨', '🌾', '🔥', '🎣', '🗿', '💤'],
-  office: ['📚', '💻', '📟', '📬', '📋', '😴'],
-  cats: ['📚', '💻', '🧶', '🐟', '📦', '🌞'],
-  aliens: ['💾', '🌱', '💎', '🛸', '🌌', '💤'],
-  space: ['🔬', '🔧', '🔋', '📡', '🧭', '💤'],
-  trippy: ['🍄', '🎨', '🌈', '🌀', '🔮', '💤'],
-  bytes: ['💾', '💻', '🧮', '🔌', '🕒', '🔋'],
-  medieval: ['📜', '🔨', '🔥', '🐎', '🏰', '🌳'],
-  reef: ['📜', '🐠', '🔧', '🦀', '🐙', '🐚'],
-  pirates: ['📖', '🔨', '💣', '🔭', '🧭', '💤'],
-  neon: ['💿', '🔧', '🏁', '⚓', '🍸', '🌴'],
-}
 const SPIN = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
 const AMBER = '#ffb020'
 
@@ -48,8 +32,8 @@ const pad = (s: string, w: number) => s + ' '.repeat(Math.max(0, w - width(s)))
 type Agent = { name: string; color: string; busy: boolean; waiting: boolean; key: string; say?: string }
 
 export function drawBoard(theme: RtsTheme, cols: number, rows: number, houses: readonly House[], frame: number): Line[] {
-  const colors = spriteFor(theme.key).colors
-  const icons = ICONS[theme.key] ?? ICONS.dashboard!
+  const colors = theme.sprite.colors
+  const { icons } = theme
   const teamOf = (h: House) => colors[hash(h.id) % colors.length]!
   const at = new Map<Activity, Agent[]>(ACTS.map(a => [a, []]))
   const waiting: string[] = []
@@ -116,7 +100,7 @@ export function drawBoard(theme: RtsTheme, cols: number, rows: number, houses: r
       if (hp !== undefined) row.push({ t: '♥ ', c: hpColor(hp) }, { t: `${String(hp).padStart(3)}%  `, c: hpColor(hp), b: hp < LOW_HP })
       if (h.stats?.xp) row.push({ t: `Lv ${levelOf(h.stats.xp)}`.padEnd(7), c: '#c9a85a' })
       if (h.stats?.usd !== undefined) row.push({ t: `$${h.stats.usd.toFixed(2)}`, d: true })
-      if (h.boss) row.push({ t: `  ${bossFor(theme.key).icon} ${h.boss.cmd} ×${h.boss.fails}`, c: '#ff4d4d' })
+      if (h.boss) row.push({ t: `  ${theme.boss.icon} ${h.boss.cmd} ×${h.boss.fails}`, c: '#ff4d4d' })
       if (hp !== undefined && hp < LOW_HP) row.push({ t: '  low health: /compact', c: '#ff4d4d' })
       lines.push(row)
     }

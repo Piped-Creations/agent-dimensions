@@ -4,9 +4,7 @@ import type { TestBody } from 'claude-code/testing'
 import type { House, Stats } from '../types'
 import { rtsOverlay } from './rts'
 import { paneLayout } from './layout'
-import { bossFor } from './bosses'
-import { RTS_THEMES } from './rts-themes'
-import { spriteFor } from './sprites'
+import { FIXTURES, fixture, listed, served } from './dimension-fixture'
 import { bars, cacheHit, cacheTtl, className, explain, fight, focusOf, hpOf, levelOf, reportText, testRun, xpOf } from './stats'
 
 const PANE = { plugin: 'agent-dimensions', component: 'Pane', requestId: 'agent-dimensions', surface: 'desktop',
@@ -21,6 +19,8 @@ const house = (id: string, stats: Stats, more: Partial<House> = {}): House => ({
 type On = Parameters<TestBody>[1]
 /** The pane's state (its sessions and theme) and a store kept in the test. */
 function seed(on: On, crew: House[], store: Record<string, unknown> = { cards: 'full' }) {
+  on('fs.list', (_, e) => listed(e))
+  on('fs.read', (_, e) => served(e))
   let theme = 'medieval'
   let termTheme: string | undefined
   on('session.id', () => ({ value: 'own' }) as never)
@@ -222,7 +222,7 @@ test('in a terminal the menu is buttons, and the pixel towns are themes there al
   // Every map theme and the two pixel towns; picking one leaves the desktop's map as it was.
   const offered = ((await ui.find({ type: 'Select', key: 'set:theme' }))?.props.options as { value: string }[]).map(o => o.value)
   // Neon City first, then the others in their own order.
-  const maps = ['neon', ...RTS_THEMES.map(t => t.key).filter(k => k !== 'neon')]
+  const maps = ['neon', ...FIXTURES.map(t => t.key).filter(k => k !== 'neon')]
   expect(offered).toEqual([...maps, 'town', 'beach'])
   await ui.select({ key: 'set:theme', value: 'beach' })
   expect(termTheme()).toBe('beach')
@@ -248,6 +248,7 @@ test('the desktop does not take the terminal\'s pixel towns', async ($, on) => {
   const run = async (args: string) => ((await $.command.run({ command: 'portal', args } as never)) as { text?: string }).text
   expect(await run('town')).toMatch(/^No dimension called town. Dimensions: neon, dashboard, .*pirates$/)
   expect(await run('dimensions')).not.toMatch(/town/)
+  expect(await run('generate a moon base')).toMatch(/^To make a dimension from a description, ask Claude:\n  \/agent-dimensions:make-dimension a moon base\n/)
   expect(theme()).toBe('medieval')
   await ui.unmount()
 })
@@ -387,30 +388,30 @@ test("the Task tools' to-do list is the quest log", async ($, on) => {
 
 test('the boss stands by its session on the map and on its card', async ($, on) => {
   const fighting = house('s1', { usd: 1 }, { boss: { cmd: 'npm test', fails: 3, since: Date.now() - 240_000 } })
-  const rts = RTS_THEMES.find(t => t.key === 'medieval')!
-  const { svg } = rtsOverlay(rts, spriteFor(rts.key), [fighting, house('s2', {})], 900)
+  const rts = fixture('medieval')
+  const { svg } = rtsOverlay(rts, rts.sprite, [fighting, house('s2', {})], 900)
   expect(svg).toContain('<g id="boss">')
   expect(svg.match(/href="#boss"/g)).toHaveLength(1)
   expect(svg).toContain('npm test ×3')
-  expect(rtsOverlay(rts, spriteFor(rts.key), [house('s2', {})], 900).svg).not.toContain('boss')
+  expect(rtsOverlay(rts, rts.sprite, [house('s2', {})], 900).svg).not.toContain('boss')
 
   // Each theme has a boss of its own.
-  expect(new Set(RTS_THEMES.map(t => bossFor(t.key).name)).size).toBe(RTS_THEMES.length)
-  expect(svg).toContain(bossFor('medieval').art)
+  expect(new Set(FIXTURES.map(t => t.boss.name)).size).toBe(FIXTURES.length)
+  expect(svg).toContain(fixture('medieval').boss.art)
 
   seed(on, [fighting])
   const ui = await $.ui.mount(PANE)
   const sheet = await card(ui, 's1')
   expect(sheet).toMatch(/<\/tspan> npm test</)
-  expect(RTS_THEMES.some(t => sheet.includes(`${bossFor(t.key).icon} ${bossFor(t.key).name}<`))).toBe(true)
+  expect(FIXTURES.some(t => sheet.includes(`${t.boss.icon} ${t.boss.name}<`))).toBe(true)
 })
 
 test('on a new theme units stand in their areas: they do not walk in from the last map', () => {
   const crew = house('s9', {})
   crew.villagers = [...crew.villagers, { id: 'h1', label: 'Plan', type: 'Plan', mode: 'research', place: 'hall', since: 0 }]
   const at = (key: string) => {
-    const t = RTS_THEMES.find(one => one.key === key)!
-    return { zone: t.zones.idle, svg: rtsOverlay(t, spriteFor(key), [crew], 900).svg }
+    const t = fixture(key)
+    return { zone: t.zones.idle, svg: rtsOverlay(t, t.sprite, [crew], 900).svg }
   }
   at('medieval')
   const { zone, svg } = at('neon')

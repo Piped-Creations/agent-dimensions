@@ -21,9 +21,7 @@ import type { Usage } from './stats'
 import type { Chat, Say } from './say'
 import { HIDDEN_MS, INTRO_MS, PORTAL_MS, portalSvg } from './portal'
 import { MAP_H, MAP_W, rtsOverlay } from './rts'
-import { RTS_THEMES } from './rts-themes'
-import { VMAPS } from './vmaps'
-import { spriteFor } from './sprites'
+import { dimensions, loadArt, loadDimensions, ownFolder, problemLines, soundOf } from './dimensions'
 
 // ===========================================================================
 // Which building a tool call sends an agent to.
@@ -212,16 +210,16 @@ const THEMES: Record<string, Theme> = {
   beach: { title: '🦀 Crab Beach', homes: 'shells', big: () => false, layout: (cols, h, lit) => layout(cols, h, lit), draw: drawBeach },
 }
 const DEFAULT_THEME = 'tribe'
-// The maps have their own sounds (sounds/<theme>/); the pixel towns share sounds/classic/.
-const SOUND_THEMES = new Set(RTS_THEMES.map(t => t.key))
+/** A dimension, else the default, else the first there is. */
+const dimensionOf = (key: string | undefined) => dimensions().find(t => t.key === key) ?? dimensions().find(t => t.key === DEFAULT_THEME) ?? dimensions()[0]!
 const TOWN = THEMES.town!
 // The themes a surface can show, for its menu: the maps on the desktop; in a terminal the same themes
 // as boards of panels, and the pixel towns. Neon City leads the list; the rest are in their own order.
-const MAP_LIST = RTS_THEMES.map(t => ({ key: t.key, title: t.title })).sort((a, b) => Number(b.key === 'neon') - Number(a.key === 'neon'))
-const TERM_LIST = [...MAP_LIST, ...Object.entries(THEMES).map(([key, t]) => ({ key, title: t.title }))]
+const mapList = () => dimensions().map(t => ({ key: t.key, title: t.title, mine: t.mine })).sort((a, b) => Number(b.key === 'neon') - Number(a.key === 'neon'))
+const termList = () => [...mapList(), ...Object.entries(THEMES).map(([key, t]) => ({ key, title: t.title }))]
 // Whether the pane was last drawn in a terminal: which themes `/portal <dimension>` offers and sets, and which sounds play.
 let inTerminal = false
-const themesHere = () => (inTerminal ? TERM_LIST : MAP_LIST)
+const themesHere = () => (inTerminal ? termList() : mapList())
 
 /** Switches the theme of the surface the pane is on, here and for every session opened from now on. */
 // The map as last shown, and the portal playing over it: between dimensions the one left (`from`) is shown until it is
@@ -319,15 +317,16 @@ async function sound($: EngineInterface, kind: Sound) {
   lastSound.set(kind, Date.now())
   if (!audible(soundMode(await $.store.get('sound').catch(() => undefined)), kind)) return
   const theme = await themeNow($)
-  const dir = SOUND_THEMES.has(theme) ? theme : 'classic'
-  const asset = `sounds/${dir}/${kind}.wav`
+  // The maps have their own sounds; the pixel towns share the classic ones.
+  await loadDimensions($, home)
+  const { file: path, clip } = await soundOf($, theme, kind)
   // The engine has no player on Windows, so play the WAV through PowerShell there.
   if ((await $.session.info().catch(() => undefined))?.platform === 'windows') {
-    const file = `${$.plugin.root}/${asset}`.replace(/\//g, '\\').replace(/'/g, "''")
+    const file = path.replace(/\//g, '\\').replace(/'/g, "''")
     await $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', `(New-Object Media.SoundPlayer '${file}').PlaySync()`]).catch(() => undefined)
     return
   }
-  await $.audio.play({ asset }, { gain: 0.6 }).catch(() => undefined)
+  await $.audio.play(clip, { gain: 0.6 }).catch(() => undefined)
 }
 
 /** Unlocks an achievement once: kept in the store, toasted, and shown on this session's card. */
@@ -657,12 +656,13 @@ export const register: Register = on => {
 
     const held = await $.store.get('badges').catch(() => undefined)
     badges = Array.isArray(held) ? held.filter((b): b is string => typeof b === 'string') : []
+    await loadDimensions($, home)
     const saved = await $.store.get('theme').catch(() => undefined)
-    if (typeof saved === 'string' && MAP_LIST.some(t => t.key === saved)) await keepTheme($, saved)
+    if (typeof saved === 'string' && mapList().some(t => t.key === saved)) await keepTheme($, saved)
     // From before each surface had its own: the terminal carries on with the shared one (the old emoji village reads as the town).
     const kept = (await $.store.get('termTheme').catch(() => undefined)) ?? saved
     const term = kept === 'village' ? 'town' : kept
-    if (typeof term === 'string' && TERM_LIST.some(t => t.key === term)) await keepTermTheme($, term)
+    if (typeof term === 'string' && termList().some(t => t.key === term)) await keepTermTheme($, term)
 
     await $.command.register({ name: 'portal', description: 'Open Agent Dimensions. `/portal cats` steps through to a dimension, `/portal dimensions` lists them, `/portal help` adds the settings' })
 
@@ -846,6 +846,11 @@ export const register: Register = on => {
 
   on('command.run', { command: 'portal' }, async ($, e) => {
     const [word, name = ''] = String(e.args ?? '').trim().split(/\s+/)
+    if (word === 'generate' || word === 'make') {
+      // Making one is Claude's work, not a command's: the mod's skill does it.
+      const said = String(e.args ?? '').trim().slice(word.length).trim()
+      return { text: `To make a dimension from a description, ask Claude:\n  /agent-dimensions:make-dimension ${said || '<what it should look like>'}\nIt shows you the plan and asks before it starts. Or make one by hand: see dimensions/README.md in the mod.` }
+    }
     if (word === 'key') {
       await $.store.set('key', name !== 'off')
       $.ui.invalidate('ui.render')
@@ -899,12 +904,17 @@ export const register: Register = on => {
       return { text: `Settings ${name !== 'off' ? 'unfolded' : 'folded'}.` }
     }
     if (word === 'dimensions' || word === 'help') {
-      const here = themesHere().map(t => `  ${t.key.padEnd(9)} ${t.title}`).join('\n')
-      const list = `Dimensions (/portal <name>):\n${here}`
+      // Read again: a person making their own sees it, or why it is left out, without a restart.
+      await loadDimensions($, home, true)
+      for (const d of dimensions()) if (d.mine) await loadArt($, d)
+      const here = themesHere().map(t => `  ${t.key.padEnd(9)} ${t.title}${'mine' in t && t.mine ? ' (yours)' : ''}`).join('\n')
+      const left = problemLines()
+      const list = `Dimensions (/portal <name>):\n${here}${left.length ? `\nLeft out:\n${left.join('\n')}` : ''}${home ? `\nYour own go in ${ownFolder(home)}` : ''}`
       if (word === 'dimensions') return { text: list }
       return { text: `${list}\nAlso: /portal dimensions, /portal sound all|minimal|off, /portal notify all|minimal|off, /portal cards full|medium|basic, /portal chat auto|chatty|normal|quiet|off, /portal layout auto|side|stacked|map|agents, /portal key on|off, /portal intro on|off, /portal menu on|off\n⚙ Settings under the pane's cards has the same switches; 🖼️ Published and ❓ Guide are tabs beside it.` }
     }
     if (word) {
+      await loadDimensions($, home, true)
       // A surface's own dimensions only: the pixel towns are the terminal's alone.
       const mine = themesHere().find(t => t.key === word.toLowerCase())
       if (!mine) return { text: `No dimension called ${word}. Dimensions: ${themesHere().map(t => t.key).join(', ')}` }
@@ -921,12 +931,14 @@ export const register: Register = on => {
     const order = ++begun
     const { Box, Text, Link, Button, Select, Markdown } = $.ui.resolve(e)
     const list = refused.houses ?? (await read($, houses))
+    await loadDimensions($, home)
     inTerminal = e.surface === 'terminal'
     const themeName = await themeNow($)
     const cfg = await readSettings($)
     // A pixel town (the terminal's alone), else one of the maps: drawn as a map, or in a terminal as its board of panels.
     const th = inTerminal ? THEMES[themeName] : undefined
-    const rts = th ? undefined : RTS_THEMES.find(t => t.key === themeName) ?? RTS_THEMES.find(t => t.key === DEFAULT_THEME)!
+    const rts = th ? undefined : dimensionOf(themeName)
+    if (rts && !inTerminal) await loadArt($, rts)
     if (th) theme = th
     board = inTerminal && !th
     const hasCards = !inTerminal
@@ -960,12 +972,12 @@ export const register: Register = on => {
       const ui = $.ui.resolve(e)
       const { Svg } = ui
       const now = Date.now()
-      const vmap = VMAPS[rts.key]
+      const vmap = rts.map
       // Redrawn at the pane's width whenever it changes, so the scene follows the pane.
       const cols = e.props.bodyColumns ?? 120
       // The rows over the menu's line: the map's own banner names the theme, so the pane has no title line over it.
       const bodyRows = (e.props.scroll?.bodyRows ?? 0) - 2
-      const sprite = spriteFor(rts.key)
+      const { sprite } = rts
 
       // The session cards: pane elements, each a picture with its actions under it (see cards.tsx). Each says how many rows it takes.
       const ownId = me?.id ?? (await $.session.id().catch(() => undefined))
@@ -998,7 +1010,7 @@ export const register: Register = on => {
       }
       const shownMap = stale && lastMap ? lastMap.svg : portal?.from !== undefined && time - portal.start < HIDDEN_MS ? portal.from : svg
       if (!cardsOnly && !stale) lastMap = { key: rts.key, svg: shownMap }
-      const over = portal && portalSvg(stale ? RTS_THEMES.find(t => t.key === lastMap?.key) ?? rts : rts, width, height, portal.from !== undefined, time - portal.start)
+      const over = portal && portalSvg(stale ? dimensions().find(t => t.key === lastMap?.key) ?? rts : rts, width, height, portal.from !== undefined, time - portal.start)
       const picture = cardsOnly ? null : (
         <Box key="world" width={Math.ceil(width / COL_PX)} flexShrink={0}>
           <Svg source={shownMap} width={width} height={height} alt={alt} />

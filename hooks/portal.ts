@@ -10,22 +10,6 @@ export const PORTAL_MS = 3000
 export const HIDDEN_MS = 1350
 export const INTRO_MS = 2800
 
-/** Each dimension's colors: its rim's three, and the dark of its title screen. */
-const COLORS: Record<string, readonly [string, string, string, string]> = {
-  neon: ['#ff4fa3', '#ffb347', '#2ee6d6', '#3a0f5c'],
-  cats: ['#ff8a5c', '#ffd166', '#7fd1c7', '#5a3220'],
-  medieval: ['#e4572e', '#f2c14e', '#8fd17f', '#2f4a25'],
-  space: ['#8b7bff', '#5ad1ff', '#ffb86b', '#14254a'],
-  pirates: ['#ff6b4a', '#f4c95d', '#3fd0c9', '#0f4a57'],
-  trippy: ['#ff5fd2', '#ffe14d', '#5ff5e1', '#4a1fa8'],
-  office: ['#ff9d5c', '#ffd27a', '#7fb6ff', '#2c3a4f'],
-  aliens: ['#c084fc', '#7dffb0', '#5ee7ff', '#2a1f66'],
-  reef: ['#ff8fa3', '#ffd166', '#4de3d0', '#0a4a5c'],
-  tribe: ['#ff7a3d', '#ffc857', '#a3d977', '#28421f'],
-  bytes: ['#39ff9c', '#ffd23b', '#35c8ff', '#0c3324'],
-  dashboard: ['#8fb8ff', '#c9a85a', '#4cd964', '#1a2433'],
-}
-
 const r1 = (n: number) => Math.round(n * 10) / 10
 
 /** Lightning round a circle of 100: a jagged ring, and bolts struck outwards from it. Each `seed` its own. */
@@ -54,8 +38,8 @@ function lightning(seed: number): { ring: string; bolts: string } {
  * The portal into the dimension `to`, as wide and tall as given: `step`, from another dimension; else a title screen.
  * `at`, how long it has played (ms): drawn again meanwhile, it goes on from there, however the app shows the picture.
  */
-export function portalSvg(to: { key: string; title: string }, width: number, height: number, step = false, at = 0): string {
-  const [a, b, c, dark] = COLORS[to.key] ?? COLORS.neon!
+export function portalSvg(to: { key: string; title: string; portal: string[] }, width: number, height: number, step = false, at = 0): string {
+  const [a, b, c, dark] = to.portal
   const ms = step ? PORTAL_MS : INTRO_MS
   const cx = r1(width / 2)
   const cy = r1(height / 2)
