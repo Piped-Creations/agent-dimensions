@@ -22,6 +22,8 @@ import type { Chat, Say } from './say'
 import { HIDDEN_MS, INTRO_MS, PORTAL_MS, portalSvg } from './portal'
 import { MAP_H, MAP_W, rtsOverlay } from './rts'
 import { dimensions, loadArt, loadDimensions, ownFolder, problemLines, soundOf } from './dimensions'
+import { buildOf, dimFile, dimJs, dimsJs, launchPlan, PAGE_FILES, pinArgv, stateJs, WINDOW_DIMS, WINDOW_STATE, windowHouses, writerStep } from './window'
+import type { Writer } from './window'
 
 // ===========================================================================
 // Which building a tool call sends an agent to.
@@ -496,11 +498,176 @@ async function pruneReports($: EngineInterface) {
   await $.process.run(command, { timeoutMs: 15_000 }).catch(() => undefined)
 }
 
+// ===========================================================================
+// The window: the map in a browser window of its own (see window.ts and viewer/). It only shows.
+// ===========================================================================
+// The switch (`/portal window`, `/portal window off`) and the settings the page draws by, read together now and then.
+let win: { on: boolean; theme: unknown; chat: unknown; key: unknown; at: number } | undefined
+let writer: Writer = { mine: false, wroteAt: 0, sig: '' }
+let writing = false
+// This mod's build of the page, and when the copy on disk was last held against it. A session older than that copy
+// (the mod was updated, and this session still runs the old one) leaves the window to newer ones.
+let myBuild: string | undefined
+let filesAt = 0
+let outdated = false
+let handedOff = false
+// Whether this session runs on Windows: there alone the window can be kept on top.
+let onWindows = false
+
+/** Keeps the window on top of other windows, or not, and remembers which. Windows only. */
+async function pinWindow($: EngineInterface, on: boolean, waitS = 5) {
+  await $.store.set('onTop', on)
+  if (!onWindows) return 'Keeping the window on top works on Windows only.'
+  const r = await $.process.run(pinArgv(on, waitS, 2), { timeoutMs: (waitS + 12) * 1000 }).catch(() => undefined)
+  if (r?.exitCode !== 0) return `No open window was found. It will ${on ? '' : 'not '}stay on top the next time it opens.`
+  return on ? 'The window stays on top of other windows. /portal window top off lets it go behind them.' : 'The window goes behind other windows again. /portal window top on keeps it on top.'
+}
+const WINDOW_EVERY_MS = 10_000
+const FILES_EVERY_MS = 60_000
+
+function viewerDir() {
+  return `${villageDir()}/viewer`
+}
+
+async function windowSettings($: EngineInterface) {
+  if (win && Date.now() - win.at < WINDOW_EVERY_MS) return win
+  const [on, theme, chat, key] = await Promise.all(['window', 'theme', 'chat', 'key'].map(k => $.store.get(k).catch(() => undefined)))
+  win = { on: on === true, theme, chat, key, at: Date.now() }
+  // The map is in one place: when another session opens the window, this one's pane closes, once. /portal reopens it.
+  if (win.on && !handedOff) {
+    handedOff = true
+    await $.ui.close({ id: PANE }).catch(() => undefined)
+  } else if (!win.on) handedOff = false
+  return win
+}
+
+async function buildAt($: EngineInterface, file: string) {
+  return buildOf(String(await $.fs.read(file, { length: 300 }).catch(() => '')))
+}
+
+/** Makes sure the page on disk is this build's, copying it (and the art) where it is older or missing. False where it is newer, or the mod has no page. */
+async function pageFiles($: EngineInterface) {
+  myBuild ??= await buildAt($, `${$.plugin.root}/viewer/engine.js`)
+  if (myBuild === undefined) return false
+  const there = await buildAt($, `${viewerDir()}/engine.js`)
+  if (there === myBuild) return true
+  if (there !== undefined && there > myBuild) return false
+  for (const f of PAGE_FILES) await $.fs.write(`${viewerDir()}/${f}`, String(await $.fs.read(`${$.plugin.root}/viewer/${f}`)))
+  await writeArt($, new Set())
+  return true
+}
+
+/** Writes the list of dimensions and their art: the person's own each time (they may have changed), the others where `have` lacks them. */
+async function writeArt($: EngineInterface, have: ReadonlySet<string>) {
+  for (const d of dimensions()) {
+    if (!d.mine && have.has(dimFile(d.key))) continue
+    await loadArt($, d)
+    await $.fs.write(`${viewerDir()}/${dimFile(d.key)}`, dimJs(d))
+  }
+  await $.fs.write(`${villageDir()}/${WINDOW_DIMS}`, dimsJs(dimensions()))
+}
+
+/** Writes what the window shows, where this session is the one that writes it (see writerStep). `files` is the village folder, as just listed. */
+async function writeWindow($: EngineInterface, all: readonly House[], files: readonly { name: string; mtimeMs: number }[]) {
+  if (writing || outdated || me === undefined) return
+  const cfg = await windowSettings($)
+  if (!cfg.on) return
+  writing = true
+  try {
+    const now = Date.now()
+    const body = {
+      dim: dimensionOf(typeof cfg.theme === 'string' ? cfg.theme : undefined).key,
+      artAt: files.find(f => f.name === WINDOW_DIMS)?.mtimeMs ?? 0,
+      cfg: { chat: CHATS.includes(cfg.chat as Chat) ? (cfg.chat as Chat) : 'auto', key: cfg.key !== false },
+      houses: windowHouses(all, now, STALE_MS, ACTIVE_MS),
+    }
+    const sig = JSON.stringify(body)
+    const step = writerStep(writer, files.find(f => f.name === WINDOW_STATE), now, sig)
+    writer.mine = step.mine
+    if (!step.write) return
+    if (now - filesAt >= FILES_EVERY_MS) {
+      filesAt = now
+      if (!(await pageFiles($))) {
+        outdated = true
+        writer.mine = false
+        return
+      }
+    }
+    await $.fs.write(`${villageDir()}/${WINDOW_STATE}`, stateJs({ build: myBuild ?? '', by: me.id, at: now, ...body }))
+    writer = { mine: true, wroteAt: Date.now(), sig }
+  } finally {
+    writing = false
+  }
+}
+
+/** The last state: the page says the window was stopped, not that Claude Code went away. */
+async function writeStopped($: EngineInterface) {
+  if (home === '' || (await $.store.get('window').catch(() => undefined)) === true) return
+  await $.fs.write(`${villageDir()}/${WINDOW_STATE}`, stateJs({ build: myBuild ?? '', by: me?.id ?? '', at: Date.now(), dim: DEFAULT_THEME, artAt: 0, cfg: { chat: 'auto', key: true }, off: true, houses: [] }))
+}
+
+/** `/portal window`: starts the writing, and a browser on the page. `/portal window off` stops the writing. */
+async function openWindow($: EngineInterface, arg: string, top = '') {
+  if (home === '') return 'No home folder was found, so there is nowhere to keep the window\'s files.'
+  if (arg === 'top') return pinWindow($, top !== 'off')
+  if (arg === 'off') {
+    await $.store.set('window', false)
+    win = undefined
+    writer = { mine: false, wroteAt: 0, sig: '' }
+    await writeStopped($)
+    // A session that had just read the switch may write once more: say it again after that.
+    $.clock.after(WINDOW_EVERY_MS + 2000, () => void writeStopped($).catch(() => undefined))
+    return 'Window stopped: the mod no longer writes to it. You can close it. /portal shows the map here again.'
+  }
+  const info = await $.session.info().catch(() => undefined)
+  onWindows = info?.platform === 'windows'
+  // (A variable is named where it is read: the engine lists them off the source.)
+  const os = await $.env.get('OS').catch(() => undefined)
+  const ssh = (await $.env.get('SSH_CONNECTION').catch(() => undefined)) || (await $.env.get('SSH_TTY').catch(() => undefined))
+  const display = (await $.env.get('DISPLAY').catch(() => undefined)) || (await $.env.get('WAYLAND_DISPLAY').catch(() => undefined))
+  const plan = launchPlan({
+    platform: info?.platform ?? (os === 'Windows_NT' ? 'windows' : undefined),
+    isHosted: info?.isHosted,
+    isWorkspaceRemote: (info as { isWorkspaceRemote?: boolean } | undefined)?.isWorkspaceRemote,
+    ssh: ssh || undefined,
+    display: display || undefined,
+  }, `${viewerDir()}/index.html`)
+  if ('why' in plan) return `No window here: ${plan.why}. /portal still shows it in Claude Code.`
+  await loadDimensions($, home, true)
+  filesAt = Date.now()
+  if (!(await pageFiles($))) {
+    return myBuild === undefined
+      ? 'The mod\'s viewer folder could not be read, so there is no window to open.'
+      : 'A newer Agent Dimensions wrote the window\'s files. Restart this session, then run /portal window again.'
+  }
+  outdated = false
+  await writeArt($, new Set((await $.fs.list(viewerDir()).catch(() => [])).map(f => f.name)))
+  // The pane closes once the browser is up, not before: a scan in between leaves it alone.
+  handedOff = true
+  await $.store.set('window', true)
+  win = undefined
+  // The session asked for the window writes it from here on: whoever wrote before sees that and stops.
+  writer = { mine: true, wroteAt: Date.now(), sig: '' }
+  await scan($)
+  const file = `${viewerDir()}/index.html`
+  for (const t of plan.tries) {
+    const r = await $.process.run(t.argv, { timeoutMs: 15_000 }).catch(() => undefined)
+    if (r?.exitCode !== 0) continue
+    await $.ui.close({ id: PANE }).catch(() => undefined)
+    // On top of other windows unless turned off: found by its title once it appears, while this answer goes back.
+    const pinned = onWindows && t.clean && (await readSettings($)).onTop
+    if (pinned) void $.process.run(pinArgv(true, 15, 20), { timeoutMs: 50_000 }).catch(() => undefined)
+    return `The map moved to its own window${pinned ? ', on top of other windows (/portal window top off lets it go behind them)' : ''}. It only shows the map: nothing in it talks to Claude Code. /portal brings it back here; /portal window off stops the window.${t.clean ? '' : '\nFor a clean window with no tabs, install Edge or Chrome.'}`
+  }
+  return `No browser could be started. Open this file in one: ${file}`
+}
+
 async function scan($: EngineInterface) {
   if (home === '') return
   const now = Date.now()
   const byId = new Map<string, House>()
-  for (const f of await $.fs.list(villageDir()).catch(() => [])) {
+  const files = await $.fs.list(villageDir()).catch(() => [])
+  for (const f of files) {
     if (f.kind !== 'file' || !f.name.endsWith('.json') || now - f.mtimeMs > GONE_MS) continue
     try {
       const house = JSON.parse(await $.fs.read(`${villageDir()}/${f.name}`)) as House
@@ -510,6 +677,8 @@ async function scan($: EngineInterface) {
     }
   }
   for (const l of lurkers) if (!byId.has(l.id)) byId.set(l.id, l)
+  // The window is written whether or not the pane has anything new to draw.
+  await writeWindow($, [...byId.values()], files).catch(() => undefined)
   // Closed sessions leave the town, and so do ones idle a while: only this one and those at work show.
   const found = [...byId.values()]
     .filter(h => !isAsleep(h) && (h.id === me?.id || now - (h.active ?? 0) < ACTIVE_MS))
@@ -664,7 +833,7 @@ export const register: Register = on => {
     const term = kept === 'village' ? 'town' : kept
     if (typeof term === 'string' && termList().some(t => t.key === term)) await keepTermTheme($, term)
 
-    await $.command.register({ name: 'portal', description: 'Open Agent Dimensions. `/portal cats` steps through to a dimension, `/portal dimensions` lists them, `/portal help` adds the settings' })
+    await $.command.register({ name: 'portal', description: 'Open Agent Dimensions. `/portal cats` steps through to a dimension, `/portal window` opens the map in its own window, `/portal dimensions` lists them, `/portal help` adds the settings' })
 
     $.clock.every(FRAME_MS, () => void tickTown($))
     $.clock.every(2000, () => void scan($))
@@ -677,7 +846,11 @@ export const register: Register = on => {
     await scan($)
     // In a terminal only /portal opens it: there the pane takes the room of the session itself.
     const surfaces = await $.session.surfaces().catch(() => [])
-    if (surfaces.length === 0 || surfaces.some(s => s !== 'terminal')) void $.ui.open({ id: PANE, title: 'Agent Dimensions', columns: 200 })
+    // While the map has a window of its own, a new session leaves the room in Claude Code free.
+    const windowed = (await $.store.get('window').catch(() => undefined)) === true
+    onWindows = (await $.session.info().catch(() => undefined))?.platform === 'windows'
+    if (windowed) handedOff = true
+    else if (surfaces.length === 0 || surfaces.some(s => s !== 'terminal')) void $.ui.open({ id: PANE, title: 'Agent Dimensions', columns: 200 })
     void readJournal($)
     void pruneReports($)
 
@@ -845,7 +1018,7 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'portal' }, async ($, e) => {
-    const [word, name = ''] = String(e.args ?? '').trim().split(/\s+/)
+    const [word, name = '', more = ''] = String(e.args ?? '').trim().split(/\s+/)
     if (word === 'generate' || word === 'make') {
       // Making one is Claude's work, not a command's: the mod's skill does it.
       const said = String(e.args ?? '').trim().slice(word.length).trim()
@@ -903,6 +1076,7 @@ export const register: Register = on => {
       $.ui.invalidate('ui.render')
       return { text: `Settings ${name !== 'off' ? 'unfolded' : 'folded'}.` }
     }
+    if (word === 'window') return { text: await openWindow($, name, more) }
     if (word === 'dimensions' || word === 'help') {
       // Read again: a person making their own sees it, or why it is left out, without a restart.
       await loadDimensions($, home, true)
@@ -911,7 +1085,7 @@ export const register: Register = on => {
       const left = problemLines()
       const list = `Dimensions (/portal <name>):\n${here}${left.length ? `\nLeft out:\n${left.join('\n')}` : ''}${home ? `\nYour own go in ${ownFolder(home)}` : ''}`
       if (word === 'dimensions') return { text: list }
-      return { text: `${list}\nAlso: /portal dimensions, /portal sound all|minimal|off, /portal notify all|minimal|off, /portal cards full|medium|basic, /portal chat auto|chatty|normal|quiet|off, /portal layout auto|side|stacked|map|agents, /portal key on|off, /portal intro on|off, /portal menu on|off\n⚙ Settings under the pane's cards has the same switches; 🖼️ Published and ❓ Guide are tabs beside it.` }
+      return { text: `${list}\nAlso: /portal window (the map in a window of its own; /portal window off stops it; /portal window top on|off keeps it on top), /portal dimensions, /portal sound all|minimal|off, /portal notify all|minimal|off, /portal cards full|medium|basic, /portal chat auto|chatty|normal|quiet|off, /portal layout auto|side|stacked|map|agents, /portal key on|off, /portal intro on|off, /portal menu on|off\n⚙ Settings under the pane's cards has the same switches; 🖼️ Published and ❓ Guide are tabs beside it.` }
     }
     if (word) {
       await loadDimensions($, home, true)
@@ -953,6 +1127,7 @@ export const register: Register = on => {
       themes: themesHere(),
       setTheme: name => setTheme($, name),
       chime: () => void sound($, 'done'),
+      pin: onWindows && win?.on ? keep => pinWindow($, keep) : undefined,
     })
     // The scene takes the rest of the body: every column, every row under the title line and over the menu's line.
     // An open tab scrolls below; it never shrinks the map.
@@ -991,7 +1166,7 @@ export const register: Register = on => {
       const side = lay.mode === 'side' && !cardsOnly
       deckTop = lay.above
       const mapW = lay.mapW
-      const draw = (w: number, lite = false, scenery: string | undefined = vmap) => rtsOverlay(rts, sprite, list, w, now, scenery, false, cfg.key, lite, 0, cfg.chat, false, cfg.intro)
+      const draw = (w: number, lite = false, scenery: string | undefined = vmap) => rtsOverlay(rts, sprite, list, w, { now, map: scenery, key: cfg.key, lite, chat: cfg.chat, cards: false, portals: cfg.intro })
       let drawn = draw(mapW)
       // Past the pane's limit the picture would not show at all: draw the crowd lighter, then without scenery.
       if (drawn.svg.length > SVG_MAX) drawn = draw(mapW, true)

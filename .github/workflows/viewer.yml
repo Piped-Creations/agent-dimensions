@@ -1,0 +1,26 @@
+# Checks that viewer/engine.js (what the window draws with) was rebuilt after a change to the drawing code.
+# It builds the pull request's own code, so it runs on `pull_request`: no secrets, and a token that can only read.
+name: Viewer bundle
+
+on:
+  pull_request:
+    paths: ['hooks/**', 'viewer/**', 'types/**', 'tools/build-viewer.mjs']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: viewer/engine.js is up to date
+        run: node tools/build-viewer.mjs --check

@@ -39,6 +39,8 @@ export type Settings = {
   key: boolean
   /** The portal that plays as the map opens and between dimensions. */
   intro: boolean
+  /** Windows: the map's window stays on top of other windows. */
+  onTop: boolean
   /**
    * What the desktop pane shows, and where: one pick for panes taller than wide and one for wide ones, so a
    * portrait screen and a landscape one each keep their own.
@@ -51,8 +53,8 @@ export type Settings = {
 
 /** Every setting, read together. Not cached: the store is shared, and another session may have changed one. */
 export async function readSettings($: EngineInterface): Promise<Settings> {
-  const [sound, notify, cards, chat, key, intro, layout, layoutWide, menu] = await Promise.all(
-    ['sound', 'notify', 'cards', 'chat', 'key', 'intro', 'layout', 'layoutWide', 'menu'].map(k => $.store.get(k).catch(() => undefined)),
+  const [sound, notify, cards, chat, key, intro, layout, layoutWide, menu, onTop] = await Promise.all(
+    ['sound', 'notify', 'cards', 'chat', 'key', 'intro', 'layout', 'layoutWide', 'menu', 'onTop'].map(k => $.store.get(k).catch(() => undefined)),
   )
   return {
     sound: soundMode(sound),
@@ -61,6 +63,7 @@ export async function readSettings($: EngineInterface): Promise<Settings> {
     chat: CHATS.includes(chat as Chat) ? (chat as Chat) : 'auto',
     key: key !== false,
     intro: intro !== false,
+    onTop: onTop !== false,
     layout: LAYOUTS.includes(layout as LayoutMode) ? (layout as LayoutMode) : 'auto',
     layoutWide: LAYOUTS.includes(layoutWide as LayoutMode) ? (layoutWide as LayoutMode) : 'auto',
     // `true` is from before the menu had tabs: its settings were unfolded.

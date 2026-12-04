@@ -16,4 +16,6 @@ In plain terms:
 
 A new dimension: change only its own folder in `dimensions/`. See [dimensions/README.md](dimensions/README.md).
 
+A change to the map or card drawing (`hooks/rts.ts`, `sheet.ts`, `stats.ts`, `rts-themes.ts`) or to `viewer/`: run `node tools/build-viewer.mjs` and include `viewer/engine.js`. It is what the window (`/portal window`) draws with, and a check fails while it is out of date.
+
 These terms apply to contributions in place of the repository's license.

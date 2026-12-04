@@ -62,7 +62,7 @@ test('a new agent steps out of a portal once; those there at first, and with por
   const t = fixture('reef')
   const agent = (id: string) => ({ id, label: id, type: id === 'main' ? 'main' : 'x', mode: 'work', place: 'forge', since: 0 })
   const draw = (ids: string[], now: number, portals = true) =>
-    rtsOverlay(t, t.sprite, [{ id: 's', name: 's', cwd: '/', updated: now, ended: false, villagers: ids.map(agent) } as never], 900, now, undefined, false, true, false, 0, 'auto', false, portals).svg
+    rtsOverlay(t, t.sprite, [{ id: 's', name: 's', cwd: '/', updated: now, ended: false, villagers: ids.map(agent) } as never], 900, { now, cards: false, portals }).svg
   const gates = (svg: string) => svg.split('href="#gate"').length - 1
   expect(gates(draw(['main'], 1000))).toBe(0)
   expect(gates(draw(['main', 'a'], 2000))).toBe(1)

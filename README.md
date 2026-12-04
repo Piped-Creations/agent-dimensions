@@ -86,6 +86,7 @@ Agent Dimensions isn't a game you steer. You play it by working in Claude Code, 
 /portal medieval        step through to one
 /portal cards full      show full character sheets
 /portal layout map      show the map alone
+/portal window          the map in a window of its own
 /portal help            every command
 ```
 
@@ -170,7 +171,7 @@ Along the bottom of each card:
 | Where | What you get |
 |---|---|
 | Claude Code desktop app (Code tab) | The full map, in every dimension above |
-| Claude Code in a terminal | A board of panels for each dimension (see below) |
+| Claude Code in a terminal | A board of panels for each dimension (see below), and the full map in [a window of its own](#window) |
 | VS Code extension, mobile, claude.ai | Nothing: they don't show mod panes |
 
 <details>
@@ -186,13 +187,44 @@ On the desktop map, an agent waiting on you gets an amber "!" over its head.
 
 </details>
 
+## Window
+
+`/portal window` opens the map in a window of its own, from the desktop app or a terminal. Put it on a second screen, or keep it small in a corner.
+
+- **It only shows.** Nothing in the window talks to Claude Code: no chat, no potions, no settings. It has no server and opens no port. The mod writes what the map shows to files on your computer, and the window reads them again every couple of seconds.
+- **Small first.** The map fills the window. Under it is one chip per session; click a chip or an agent to see what that session's agents are doing now, its full sheet, or the feed of what happened lately.
+- **Layouts.** Pick how the map and the cards share the window: the map alone, cards beside or under it, a drawer of cards that slides out from the side or the bottom, or cards alone. **Cards** sets how much each card shows: basic, medium or full. Auto picks for the window's size.
+- **One place.** Opening the window closes the map in Claude Code, to give it the room back. `/portal` brings it back there.
+- **Needs you.** When an agent waits on you, the window's title and icon show a count, and the session's chip pulses.
+- **Mini map.** **Mini map** shrinks the window to a small map; click its bar to enlarge it again.
+- **On top.** On Windows the window stays on top of other windows. `/portal window top off`, or **📌 Window on top** in Settings, lets it go behind them.
+- **Its own dimension.** The window follows the desktop's dimension until you pick another in its menu. Your own dimensions are there too; run `/portal window` again after you change one.
+- **Stopping.** `/portal window off` stops the mod writing to it. Closing the window alone does not: the mod can't see that it closed.
+
+<details>
+<summary><b>Where the window works</b></summary>
+
+| Where | What happens |
+|---|---|
+| Windows | Edge opens it as a window with no tabs; else Chrome; else your default browser, in a tab |
+| macOS, Linux | The same with Chrome or Edge, else your default browser. New in 1.2.0 and little tested: if nothing opens, the command names the file to open yourself |
+| WSL | No window yet |
+| Over SSH, in a container, or a hosted session | No window: there is no screen there. `/portal` still shows the board |
+
+- The window shows the map dimensions. The terminal's two pixel towns are not in it.
+- A browser may put a window nobody looks at to sleep, and the count on its icon then comes late. The mod's own sound and notification still fire.
+- After an update of the mod, an open window loads the new version by itself; if it asks, run `/portal window` again.
+
+</details>
+
 ## Troubleshooting
 
 <details>
 <summary><b>Common problems</b></summary>
 
 - **`/portal` says it opened, but I see nothing.** You're in the VS Code extension, mobile or claude.ai, which don't show mod panes. Use the Claude Code desktop app (Code tab) for the full map, or a terminal for the board of panels.
-- **It's not on a bigger screen or in a browser tab.** The map is a pane inside Claude Code, not a web page. Maximize the desktop app, or the terminal, and drag it to the screen you want. On the desktop, `/portal layout map` gives the map the whole pane.
+- **I want it on another screen.** `/portal window` opens the map in [a window of its own](#window). The pane itself stays inside Claude Code; on the desktop, `/portal layout map` gives the map the whole pane.
+- **`/portal window` opened nothing.** It says why: over SSH, in a container or in WSL there is no window. Elsewhere it names the file it would have opened, so you can open that in a browser yourself.
 - **The command isn't found.** Check that the plugin is installed with `claude plugin list`. It loads in sessions started after the install, so start a new session.
 - **Focus is low.** That's the prompt cache cooling while a session is idle. Work in the session and it refills.
 - **A session is missing from the map.** Sessions show up once Claude Code has written their session files, so give a brand-new session a moment. On Windows, open sessions are found through PowerShell.
@@ -213,6 +245,7 @@ Under the cards are three tabs, one open at a time: **⚙ Settings** (dimension,
 | Command | What it does |
 |---|---|
 | `/portal` | Open the map |
+| `/portal window` | Open the map in [a window of its own](#window); `/portal window off` stops the mod writing to it |
 | `/portal dimensions` | List the dimensions |
 | `/portal <name>` | Step through to a dimension, e.g. `/portal neon` |
 | `/portal key on\|off` | Show or hide the key |
@@ -234,8 +267,8 @@ The mod makes no network requests of its own and collects no analytics.
 <summary><b>What it does on your computer</b></summary>
 
 - **Reads** Claude Code's session files under `~/.claude/projects`, to find open sessions and count the tokens that give XP; a session's latest messages, for its bubbles and chat; and the start of a page you publish as an artifact, for its title.
-- **Runs** `git` (read-only: status, last commit) in the folder a session works in. On Windows it also runs PowerShell, to see which Claude sessions are open (from their command lines) and to play sounds.
-- **Writes** one report per session to `~/.claude/village`, so the sessions on your computer can show each other: folder, agent names, what they're doing and the short lines in their bubbles, to-do items, stats, links to published artifacts, and Git state (branch, counts, last commit message). A report untouched for a week is deleted the next time a session starts. Settings and badges go in Claude Code's plugin storage.
+- **Runs** `git` (read-only: status, last commit) in the folder a session works in. On Windows it also runs PowerShell, to see which Claude sessions are open (from their command lines) and to play sounds. `/portal window` starts your browser on a page on your own computer. The page itself makes no requests: it can load only the local files below. (Your browser is its own program, and does what it always does when it starts.)
+- **Writes** one report per session to `~/.claude/village`, so the sessions on your computer can show each other: folder, agent names, what they're doing and the short lines in their bubbles, to-do items, stats, links to published artifacts, and Git state (branch, counts, last commit message). A report untouched for a week is deleted the next time a session starts. Settings and badges go in Claude Code's plugin storage. From `/portal window` until `/portal window off`, it also writes the window's files there: the page and the dimensions' art in `~/.claude/village/viewer`, and `window-state.js` and `window-dims.js` beside the reports, holding the same things the reports hold. One session rewrites the state when something changes, or every 10 seconds.
 - **Sends** a message to a session only when you send one from a card's chat, which uses tokens like any other prompt. A potion compacts the session only after you confirm.
 
 Claude Code itself talks to Anthropic as usual. The map and cards show folder names and branches, so check before you share a screenshot.
