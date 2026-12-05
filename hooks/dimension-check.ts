@@ -26,7 +26,7 @@ const no = (why: string): { ok: false; why: string } => ({ ok: false, why })
 /** A dimension's key is its folder's name: it ends up in commands, file paths and ids. */
 export const isKey = (s: string) => /^[a-z](?:[a-z0-9]|-(?=[a-z0-9])){1,19}$/.test(s) && !RESERVED.has(s)
 // Words `/portal` gives its own meaning to, what the art shares a page with, and names Windows keeps for devices.
-const RESERVED = new Set(['help', 'dimensions', 'generate', 'make', 'sound', 'notify', 'cards', 'chat', 'key', 'intro', 'layout', 'menu', 'settings', 'window', 'town', 'village', 'beach', 'classic', 'boss', 'pt', 'sheet', 'con', 'prn', 'aux', 'nul'])
+const RESERVED = new Set(['help', 'dimensions', 'generate', 'make', 'sound', 'notify', 'cards', 'chat', 'key', 'intro', 'updates', 'layout', 'menu', 'settings', 'window', 'town', 'village', 'beach', 'classic', 'boss', 'pt', 'sheet', 'con', 'prn', 'aux', 'nul'])
 
 export const SOUNDS = ['alert', 'level', 'done', 'loot'] as const
 

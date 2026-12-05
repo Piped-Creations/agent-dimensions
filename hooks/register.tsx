@@ -22,6 +22,7 @@ import type { Chat, Say } from './say'
 import { HIDDEN_MS, INTRO_MS, PORTAL_MS, portalSvg } from './portal'
 import { MAP_H, MAP_W, rtsOverlay } from './rts'
 import { dimensions, loadArt, loadDimensions, ownFolder, problemLines, soundOf } from './dimensions'
+import { due, latestOf, RELEASES, updateOf, type Checked } from './update'
 import { buildOf, dimFile, dimJs, dimsJs, launchPlan, PAGE_FILES, pinArgv, stateJs, WINDOW_DIMS, WINDOW_STATE, windowHouses, writerStep } from './window'
 import type { Writer } from './window'
 
@@ -511,6 +512,34 @@ let myBuild: string | undefined
 let filesAt = 0
 let outdated = false
 let handedOff = false
+// The version installed, and the newest one out, if newer (from the last check, in the shared store).
+let myVersion: string | undefined
+let newRelease: { version: string; url: string } | undefined
+
+/** Once a day, whichever session comes first asks GitHub for the latest release; every session reads the answer. */
+async function checkUpdate($: EngineInterface) {
+  if (!(await readSettings($)).updates) {
+    newRelease = undefined
+    return
+  }
+  myVersion ??= String((JSON.parse(String(await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`).catch(() => '{}'))) as { version?: unknown }).version ?? '') || undefined
+  let last = (await $.store.get('updateCheck').catch(() => undefined)) as Checked | undefined
+  const now = Date.now()
+  if (due(last, now)) {
+    // Kept before the answer, so sessions starting together ask once; a failed check waits a day too.
+    await $.store.set('updateCheck', { ...last, at: now })
+    const r = await $.http.fetch(RELEASES, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'agent-dimensions' } }).catch(() => undefined)
+    const found = r?.ok ? latestOf(r.text) : undefined
+    if (found) {
+      last = { at: now, ...found }
+      await $.store.set('updateCheck', last)
+    }
+  }
+  const was = newRelease?.version
+  newRelease = updateOf(last, myVersion)
+  if (newRelease?.version !== was) $.ui.invalidate('ui.render')
+}
+
 // Whether this session runs on Windows: there alone the window can be kept on top.
 let onWindows = false
 
@@ -841,6 +870,8 @@ export const register: Register = on => {
     $.clock.every(10_000, () => void scanTranscripts($))
     $.clock.every(15_000, () => void publish($))
     $.clock.every(30_000, () => void readJournal($))
+    $.clock.every(60 * 60_000, () => void checkUpdate($).catch(() => undefined))
+    void checkUpdate($).catch(() => undefined)
     await publish($)
     await scanTranscripts($)
     await scan($)
@@ -1029,6 +1060,12 @@ export const register: Register = on => {
       $.ui.invalidate('ui.render')
       return { text: `Key ${name !== 'off' ? 'shown' : 'hidden'}.` }
     }
+    if (word === 'updates') {
+      await $.store.set('updates', name !== 'off')
+      await checkUpdate($).catch(() => undefined)
+      $.ui.invalidate('ui.render')
+      return { text: name !== 'off' ? `Update check on: once a day the mod asks GitHub for the latest release.${newRelease ? ` ${newRelease.version} is out: claude plugin update agent-dimensions` : ''}` : 'Update check off: the mod makes no network requests.' }
+    }
     if (word === 'intro') {
       await $.store.set('intro', name !== 'off')
       return { text: `Portal ${name !== 'off' ? 'on' : 'off'}.` }
@@ -1085,7 +1122,7 @@ export const register: Register = on => {
       const left = problemLines()
       const list = `Dimensions (/portal <name>):\n${here}${left.length ? `\nLeft out:\n${left.join('\n')}` : ''}${home ? `\nYour own go in ${ownFolder(home)}` : ''}`
       if (word === 'dimensions') return { text: list }
-      return { text: `${list}\nAlso: /portal window (the map in a window of its own; /portal window off stops it; /portal window top on|off keeps it on top), /portal dimensions, /portal sound all|minimal|off, /portal notify all|minimal|off, /portal cards full|medium|basic, /portal chat auto|chatty|normal|quiet|off, /portal layout auto|side|stacked|map|agents, /portal key on|off, /portal intro on|off, /portal menu on|off\n⚙ Settings under the pane's cards has the same switches; 🖼️ Published and ❓ Guide are tabs beside it.` }
+      return { text: `${list}\nAlso: /portal window (the map in a window of its own; /portal window off stops it; /portal window top on|off keeps it on top), /portal dimensions, /portal sound all|minimal|off, /portal notify all|minimal|off, /portal cards full|medium|basic, /portal chat auto|chatty|normal|quiet|off, /portal layout auto|side|stacked|map|agents, /portal key on|off, /portal intro on|off, /portal updates on|off, /portal menu on|off\n⚙ Settings under the pane's cards has the same switches; 🖼️ Published and ❓ Guide are tabs beside it.` }
     }
     if (word) {
       await loadDimensions($, home, true)
@@ -1128,6 +1165,7 @@ export const register: Register = on => {
       setTheme: name => setTheme($, name),
       chime: () => void sound($, 'done'),
       pin: onWindows && win?.on ? keep => pinWindow($, keep) : undefined,
+      update: newRelease,
     })
     // The scene takes the rest of the body: every column, every row under the title line and over the menu's line.
     // An open tab scrolls below; it never shrinks the map.

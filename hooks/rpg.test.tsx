@@ -20,7 +20,8 @@ type On = Parameters<TestBody>[1]
 /** The pane's state (its sessions and theme) and a store kept in the test. */
 function seed(on: On, crew: House[], store: Record<string, unknown> = { cards: 'full' }) {
   on('fs.list', (_, e) => listed(e))
-  on('fs.read', (_, e) => served(e))
+  // The mod's version, for the update check: older than any release a test names.
+  on('fs.read', (_, e) => String((e as { path?: string }).path).endsWith('plugin.json') ? { value: '{"version":"1.2.1"}' } as never : served(e))
   let theme = 'medieval'
   let termTheme: string | undefined
   on('session.id', () => ({ value: 'own' }) as never)
@@ -559,4 +560,14 @@ test('a card shows the artifacts its session published: slots at the left of its
   // They share the actions' line: the card is no taller for them.
   expect(await acts(ui, 'maker')).toMatch(/Chat.*More/)
   await ui.unmount()
+})
+
+test('a newer release is told above the menu, with how to update; none is told when this is the newest', async ($, on) => {
+  seed(on, [house('own', {})], { cards: 'full', updateCheck: { at: Date.now(), latest: '99.0.0', url: 'https://github.com/Piped-Creations/agent-dimensions/releases/tag/agent-dimensions--v99.0.0' } })
+  const ui = await $.ui.mount(PANE)
+  await $.command.run({ command: 'portal', args: 'updates on' } as never)
+  const told = async () => (await ui.findAll({ type: 'Link' })).some(l => l.props.label === "What's new" && String(l.props.href).includes('v99.0.0'))
+  expect(await told()).toBe(true)
+  await $.command.run({ command: 'portal', args: 'updates off' } as never)
+  expect(await told()).toBe(false)
 })
