@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy · Agent Dimensions</title>
+<meta name="description" content="What the Agent Dimensions mod for Claude Code reads, runs and sends.">
+<link rel="canonical" href="https://agentdimensions.com/privacy/">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+  .policy{max-width:76ch;margin:0 auto;padding:48px max(16px,4vw) 64px}
+  .policy h1{font-family:var(--display, Anton, sans-serif);font-weight:400;letter-spacing:.02em;font-size:44px;line-height:1.1;margin:0 0 6px}
+  .policy h2{font-size:21px;margin:34px 0 8px}
+  .policy .date{color:var(--dim)}
+  .policy code{font-size:.92em}
+</style>
+</head>
+<body>
+<main class="policy">
+  <p><a href="../">← Agent Dimensions</a></p>
+  <h1>Privacy</h1>
+  <p class="date">Agent Dimensions, a mod for Claude Code by SOLD MY STUFF HERE LLC d/b/a Piped Creations. Updated 5 December 2026.</p>
+
+  <h2>In short</h2>
+  <p>The mod collects nothing about you. It has no accounts, no analytics and no tracking, and it never sends your sessions, code, chats or files anywhere. Everything it shows is worked out on your own computer.</p>
+
+  <h2>The one request it makes</h2>
+  <p>Once a day the mod asks this website for a small file, <code>https://agentdimensions.com/latest.json</code>, that names the newest version. If yours is older, the map tells you how to update. The request carries nothing about you or your sessions. Like any web request, it reaches our host (GitHub Pages) with your IP address; we don't receive or keep any record of it.</p>
+  <p>To turn it off: <code>/portal updates off</code> in Claude Code, or <b>⬆ Update check</b> in the mod's Settings. Then the mod makes no network requests at all.</p>
+
+  <h2>What it reads on your computer</h2>
+  <ul>
+    <li>Claude Code's session files under <code>~/.claude/projects</code>: to find open sessions, count the tokens that give XP, and show an agent's latest words in its speech bubble and the chat.</li>
+    <li>The start of a page you publish as an artifact, for its title on the card.</li>
+    <li>Its own settings, and any dimensions you add under <code>~/.claude/village/dimensions</code>.</li>
+  </ul>
+  <p>None of this leaves your computer, and none of it is kept beyond what the map is showing.</p>
+
+  <h2>What it runs and writes</h2>
+  <ul>
+    <li><code>git</code>, read-only (status, last commit), in the folder a session works in.</li>
+    <li>On Windows, PowerShell: to see which Claude sessions are open, to play sounds, and to keep the map's window on top of other windows.</li>
+    <li><code>/portal window</code> starts your browser on a page on your own computer. The page loads only local files and makes no requests.</li>
+    <li>It writes its state and the window's files under <code>~/.claude/village</code>, and deletes its own reports there after a week.</li>
+  </ul>
+
+  <h2>This website</h2>
+  <p>agentdimensions.com sets no cookies and loads nothing from other sites. It is hosted on GitHub Pages, which keeps its own server logs under <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>.</p>
+
+  <h2>Questions</h2>
+  <p>Open an issue at <a href="https://github.com/Piped-Creations/agent-dimensions/issues">github.com/Piped-Creations/agent-dimensions</a>.</p>
+</main>
+</body>
+</html>
