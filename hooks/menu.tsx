@@ -27,6 +27,8 @@ export type MenuCtx = {
   chime: () => void
   /** Set where the map has a window on Windows: keeps it on top of other windows, or not. */
   pin?: (on: boolean) => Promise<unknown>
+  /** A newer version is out: the menu says so, above its tabs' panels. */
+  update?: { version: string; url: string }
 }
 
 const ON_OFF = [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]
@@ -50,6 +52,16 @@ export function menuBar($: EngineInterface, ctx: MenuCtx) {
   ], ctx.links)
 
   const rows = []
+  if (ctx.update) {
+    rows.push(
+      <Box key="update" flexDirection="row" flexWrap="wrap">
+        <Text color="yellow">⬆ Agent Dimensions {ctx.update.version} is out. Run </Text>
+        <Text bold>claude plugin update agent-dimensions</Text>
+        <Text color="yellow">, then /reload-plugins. </Text>
+        {ctx.links ? <Link href={ctx.update.url} label="What's new" /> : <Text dimColor>{ctx.update.url}</Text>}
+      </Box>,
+    )
+  }
   if (panel === 'settings') {
     rows.push(
       <Box key="settings" flexDirection="row" flexWrap="wrap" columnGap={2}>
@@ -63,6 +75,7 @@ export function menuBar($: EngineInterface, ctx: MenuCtx) {
         <Select key="set:notify" label="🔔 Notifications" options={[{ value: 'all', label: 'All' }, { value: 'minimal', label: 'Minimal' }, { value: 'off', label: 'Off' }]} value={cfg.notify} onSelect={value => void set('notify', value)} />
         {ctx.hasCards && <Select key="set:layout" label="🖥️ Layout" options={[{ value: 'auto', label: 'Auto' }, { value: 'side', label: 'Cards beside' }, { value: 'stacked', label: 'Cards under' }, { value: 'map', label: 'Map only' }, { value: 'agents', label: 'Agents only' }]} value={ctx.wide ? cfg.layoutWide : cfg.layout} onSelect={value => void set(ctx.wide ? 'layoutWide' : 'layout', value)} />}
         {ctx.hasCards && <Select key="set:key" label="🧭 Map key" options={ON_OFF} value={cfg.key ? 'on' : 'off'} onSelect={value => void set('key', value === 'on')} />}
+        <Select key="set:updates" label="⬆ Update check" options={ON_OFF} value={cfg.updates ? 'on' : 'off'} onSelect={value => void set('updates', value === 'on')} />
         {ctx.pin && <Select key="set:ontop" label="📌 Window on top" options={ON_OFF} value={cfg.onTop ? 'on' : 'off'} onSelect={async value => { await ctx.pin?.(value === 'on'); redraw() }} />}
         {ctx.hasCards && <Select key="set:intro" label="⚡ Portal" options={ON_OFF} value={cfg.intro ? 'on' : 'off'} onSelect={value => void set('intro', value === 'on')} />}
       </Box>,

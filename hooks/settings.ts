@@ -41,6 +41,8 @@ export type Settings = {
   intro: boolean
   /** Windows: the map's window stays on top of other windows. */
   onTop: boolean
+  /** Ask GitHub once a day whether a newer version is out, and say so on the map. */
+  updates: boolean
   /**
    * What the desktop pane shows, and where: one pick for panes taller than wide and one for wide ones, so a
    * portrait screen and a landscape one each keep their own.
@@ -53,8 +55,8 @@ export type Settings = {
 
 /** Every setting, read together. Not cached: the store is shared, and another session may have changed one. */
 export async function readSettings($: EngineInterface): Promise<Settings> {
-  const [sound, notify, cards, chat, key, intro, layout, layoutWide, menu, onTop] = await Promise.all(
-    ['sound', 'notify', 'cards', 'chat', 'key', 'intro', 'layout', 'layoutWide', 'menu', 'onTop'].map(k => $.store.get(k).catch(() => undefined)),
+  const [sound, notify, cards, chat, key, intro, layout, layoutWide, menu, onTop, updates] = await Promise.all(
+    ['sound', 'notify', 'cards', 'chat', 'key', 'intro', 'layout', 'layoutWide', 'menu', 'onTop', 'updates'].map(k => $.store.get(k).catch(() => undefined)),
   )
   return {
     sound: soundMode(sound),
@@ -64,6 +66,7 @@ export async function readSettings($: EngineInterface): Promise<Settings> {
     key: key !== false,
     intro: intro !== false,
     onTop: onTop !== false,
+    updates: updates !== false,
     layout: LAYOUTS.includes(layout as LayoutMode) ? (layout as LayoutMode) : 'auto',
     layoutWide: LAYOUTS.includes(layoutWide as LayoutMode) ? (layoutWide as LayoutMode) : 'auto',
     // `true` is from before the menu had tabs: its settings were unfolded.

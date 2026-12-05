@@ -51,6 +51,17 @@ In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add 
 
 </details>
 
+### Updates
+
+Claude Code doesn't update mods from other marketplaces by itself. To update now:
+
+```
+claude plugin marketplace update agent-dimensions
+claude plugin update agent-dimensions
+```
+
+then `/reload-plugins`, or start a new session. To get updates from now on without asking: `/plugin`, **Marketplaces**, **agent-dimensions**, turn on auto-update. The map also says when a new version is out (see [Privacy](#privacy)).
+
 ### For agents
 
 1. Run this in a shell:
@@ -249,6 +260,7 @@ Under the cards are three tabs, one open at a time: **⚙ Settings** (dimension,
 | `/portal dimensions` | List the dimensions |
 | `/portal <name>` | Step through to a dimension, e.g. `/portal neon` |
 | `/portal key on\|off` | Show or hide the key |
+| `/portal updates on\|off` | Once a day, ask GitHub whether a newer version is out, and say so on the map (on by default), or never |
 | `/portal intro on\|off` | Portals when the map opens, when you switch dimensions, and when agents arrive and leave (desktop), or none |
 | `/portal cards full\|medium\|basic` | Full sheets, medium cards, or basic ones |
 | `/portal sound all\|minimal\|off` | Every sound, only the ones that need you (waiting, done), or none |
@@ -261,7 +273,7 @@ Under the cards are three tabs, one open at a time: **⚙ Settings** (dimension,
 
 ## Privacy
 
-The mod makes no network requests of its own and collects no analytics.
+The mod collects no analytics. Its one network request: once a day it asks GitHub for the latest release of Agent Dimensions (`api.github.com`), to tell you when there's an update. Nothing about you or your sessions is sent; GitHub sees the request like any other. `/portal updates off`, or **⬆ Update check** in Settings, stops it.
 
 <details>
 <summary><b>What it does on your computer</b></summary>
