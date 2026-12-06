@@ -23,7 +23,7 @@ import { HIDDEN_MS, INTRO_MS, PORTAL_MS, portalSvg } from './portal'
 import { MAP_H, MAP_W, rtsOverlay } from './rts'
 import { dimensions, loadArt, loadDimensions, ownFolder, problemLines, soundOf } from './dimensions'
 import { due, latestOf, LATEST, updateOf, type Checked } from './update'
-import { buildOf, dimFile, dimJs, dimsJs, launchPlan, PAGE_FILES, pinArgv, stateJs, WINDOW_DIMS, WINDOW_STATE, windowHouses, writerStep } from './window'
+import { buildOf, dimFile, dimJs, dimsJs, launch, launchPlan, PAGE_FILES, pin, stateJs, WINDOW_DIMS, WINDOW_STATE, windowHouses, writerStep } from './window'
 import type { Writer } from './window'
 
 // ===========================================================================
@@ -199,7 +199,7 @@ type Theme = {
   homes: string
   /** `big`: the map for this width; walkers step every frame on a big map, every other on a small one. `fillRows`: the rows to fill. */
   big: (cols: number) => boolean
-  layout: (cols: number, houses: readonly House[], isLit: (h: House) => boolean, fillRows: number) => Layout
+  layout: (cols: number, houses: readonly House[], isLit: (house: House) => boolean, fillRows: number) => Layout
   draw: (lay: Layout, walkers: ReadonlyMap<string, Walker>, frame: number) => Canvas
 }
 const THEMES: Record<string, Theme> = {
@@ -207,10 +207,10 @@ const THEMES: Record<string, Theme> = {
     title: '🏡 Cozy Town',
     homes: 'houses',
     big: cols => cols >= BIG_MIN_COLS,
-    layout: (cols, h, lit, rows) => (cols >= BIG_MIN_COLS ? bigLayout(cols, h, lit, rows) : layout(cols, h, lit)),
+    layout: (cols, list, lit, rows) => (cols >= BIG_MIN_COLS ? bigLayout(cols, list, lit, rows) : layout(cols, list, lit)),
     draw: (lay, w, f) => (lay.cols >= BIG_MIN_COLS ? drawBigTown(lay, w, f) : drawTown(lay, w, f >> 1)),
   },
-  beach: { title: '🦀 Crab Beach', homes: 'shells', big: () => false, layout: (cols, h, lit) => layout(cols, h, lit), draw: drawBeach },
+  beach: { title: '🦀 Crab Beach', homes: 'shells', big: () => false, layout: (cols, list, lit) => layout(cols, list, lit), draw: drawBeach },
 }
 const DEFAULT_THEME = 'tribe'
 /** A dimension, else the default, else the first there is. */
@@ -325,8 +325,8 @@ async function sound($: EngineInterface, kind: Sound) {
   const { file: path, clip } = await soundOf($, theme, kind)
   // The engine has no player on Windows, so play the WAV through PowerShell there.
   if ((await $.session.info().catch(() => undefined))?.platform === 'windows') {
-    const file = path.replace(/\//g, '\\').replace(/'/g, "''")
-    await $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', `(New-Object Media.SoundPlayer '${file}').PlaySync()`]).catch(() => undefined)
+    // The command is fixed text; the sound's file comes in as AD_SOUND.
+    await $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', '(New-Object Media.SoundPlayer $env:AD_SOUND).PlaySync()'], { env: { AD_SOUND: path.replace(/\//g, '\\') } }).catch(() => undefined)
     return
   }
   await $.audio.play(clip, { gain: 0.6 }).catch(() => undefined)
@@ -370,7 +370,7 @@ async function noteArtifact($: EngineInterface, by: string, input: Record<string
 function published(list: readonly House[], n = 6) {
   const seen = new Set<string>()
   return list
-    .flatMap(h => (h.artifacts ?? []).map(a => ({ ...a, house: h.name })))
+    .flatMap(owner => (owner.artifacts ?? []).map(a => ({ ...a, house: owner.name })))
     .sort((a, b) => b.at - a.at)
     .filter(a => !seen.has(a.url) && seen.add(a.url))
     .slice(0, n)
@@ -437,7 +437,7 @@ async function runningSessions($: EngineInterface): Promise<Set<string>> {
   if ((await $.env.get('OS')) !== 'Windows_NT') return new Set()
   const r = await $.process
     .run(
-      ['powershell', '-NoProfile', '-NonInteractive', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='claude.exe'\" | ForEach-Object { $_.CommandLine }"],
+      ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', "(Get-CimInstance Win32_Process -Filter \"Name='claude.exe'\").CommandLine"],
       { timeoutMs: 15_000 },
     )
     .catch(() => undefined)
@@ -493,10 +493,10 @@ async function pruneReports($: EngineInterface) {
     .slice(0, 100)
     .map(f => `${villageDir()}/${f.name}`)
   if (old.length === 0) return
-  const command = (await $.env.get('OS')) === 'Windows_NT'
-    ? ['powershell', '-NoProfile', '-NonInteractive', '-Command', `Remove-Item -LiteralPath ${old.map(f => `'${f.replace(/'/g, "''")}'`).join(',')}`]
-    : ['rm', '-f', '--', ...old]
-  await $.process.run(command, { timeoutMs: 15_000 }).catch(() => undefined)
+  // The commands are fixed text; the files come in as AD_FILES, a line each.
+  const init = { env: { AD_FILES: old.join('\n') }, timeoutMs: 15_000 }
+  if ((await $.env.get('OS')) === 'Windows_NT') await $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', 'Remove-Item -LiteralPath ($env:AD_FILES -split "`n")'], init).catch(() => undefined)
+  else await $.process.run(['sh', '-c', 'printf "%s\\n" "$AD_FILES" | while IFS= read -r f; do rm -f -- "$f"; done'], init).catch(() => undefined)
 }
 
 // ===========================================================================
@@ -547,7 +547,7 @@ let onWindows = false
 async function pinWindow($: EngineInterface, on: boolean, waitS = 5) {
   await $.store.set('onTop', on)
   if (!onWindows) return 'Keeping the window on top works on Windows only.'
-  const r = await $.process.run(pinArgv(on, waitS, 2), { timeoutMs: (waitS + 12) * 1000 }).catch(() => undefined)
+  const r = await pin($, on, waitS, 2).catch(() => undefined)
   if (r?.exitCode !== 0) return `No open window was found. It will ${on ? '' : 'not '}stay on top the next time it opens.`
   return on ? 'The window stays on top of other windows. /portal window top off lets it go behind them.' : 'The window goes behind other windows again. /portal window top on keeps it on top.'
 }
@@ -660,7 +660,7 @@ async function openWindow($: EngineInterface, arg: string, top = '') {
     isWorkspaceRemote: (info as { isWorkspaceRemote?: boolean } | undefined)?.isWorkspaceRemote,
     ssh: ssh || undefined,
     display: display || undefined,
-  }, `${viewerDir()}/index.html`)
+  })
   if ('why' in plan) return `No window here: ${plan.why}. /portal still shows it in Claude Code.`
   await loadDimensions($, home, true)
   filesAt = Date.now()
@@ -680,12 +680,12 @@ async function openWindow($: EngineInterface, arg: string, top = '') {
   await scan($)
   const file = `${viewerDir()}/index.html`
   for (const t of plan.tries) {
-    const r = await $.process.run(t.argv, { timeoutMs: 15_000 }).catch(() => undefined)
+    const r = await launch($, t.how, file).catch(() => undefined)
     if (r?.exitCode !== 0) continue
     await $.ui.close({ id: PANE }).catch(() => undefined)
     // On top of other windows unless turned off: found by its title once it appears, while this answer goes back.
     const pinned = onWindows && t.clean && (await readSettings($)).onTop
-    if (pinned) void $.process.run(pinArgv(true, 15, 20), { timeoutMs: 50_000 }).catch(() => undefined)
+    if (pinned) void pin($, true, 15, 20).catch(() => undefined)
     return `The map moved to its own window${pinned ? ', on top of other windows (/portal window top off lets it go behind them)' : ''}. It only shows the map: nothing in it talks to Claude Code. /portal brings it back here; /portal window off stops the window.${t.clean ? '' : '\nFor a clean window with no tabs, install Edge or Chrome.'}`
   }
   return `No browser could be started. Open this file in one: ${file}`
@@ -710,7 +710,7 @@ async function scan($: EngineInterface) {
   await writeWindow($, [...byId.values()], files).catch(() => undefined)
   // Closed sessions leave the town, and so do ones idle a while: only this one and those at work show.
   const found = [...byId.values()]
-    .filter(h => !isAsleep(h) && (h.id === me?.id || now - (h.active ?? 0) < ACTIVE_MS))
+    .filter(house => !isAsleep(house) && (house.id === me?.id || now - (house.active ?? 0) < ACTIVE_MS))
     .sort((a, b) => a.name.localeCompare(b.name))
   lastHouses = found
   // The cards change too: health, limits, cost, level, loot, quests, badges, the boss, and banners that time out.
@@ -721,7 +721,7 @@ async function scan($: EngineInterface) {
     return [sessionHp(st), warm === undefined ? undefined : Math.ceil(warm / 5), st?.fiveHour, st?.week, st?.usd?.toFixed(2), levelOf(st?.xp ?? 0), st?.levelUpAt !== undefined && now - st.levelUpAt < LEVEL_UP_MS,
       house.loot?.[0]?.at, house.loot?.[0] && now - house.loot[0].at < REPORT_MS, house.quests?.map(q => q.status), house.badges?.length, house.newBadge && now - house.newBadge.at < BADGE_MS, house.boss?.fails, house.journal]
   }
-  const sig = JSON.stringify(found.map(h => [h.id, h.name, h.villagers.map(v => [v.id, v.label, v.mode, v.place, v.waiting, v.say?.at]), h.artifacts?.map(a => a.url), sheetSig(h)]))
+  const sig = JSON.stringify(found.map(house => [house.id, house.name, house.villagers.map(v => [v.id, v.label, v.mode, v.place, v.waiting, v.say?.at]), house.artifacts?.map(a => a.url), sheetSig(house)]))
   if (sig === lastSig) return
   // At most one redraw every couple of seconds, showing the latest state.
   if (now - lastRedraw < REDRAW_MS) return
@@ -811,6 +811,52 @@ function setQuests($: EngineInterface, next: typeof quests) {
 }
 
 /** The Task tools keep the to-do list one task at a time: a new task is a new quest, an update moves or drops it. */
+/** Helpers asked for by the Agent tool and not started yet: their task, for their label. */
+let briefs: { type: string; description: string }[] = []
+
+/**
+ * A finished tool call (classic.PostToolUse, or PostToolUseFailure with its `error`): what it published, where it
+ * edits (for the journal), the quest log, and boss fights. It ends a wait on the person too.
+ */
+function afterTool($: EngineInterface, id: string, tool: string, input: unknown, response: unknown, error?: string, interrupted = false) {
+  const args = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  const failed = error !== undefined
+  try {
+    if (tool === 'Artifact' && !failed) void noteArtifact($, id, args, response).catch(() => undefined)
+    // Where it edits, for the journal; a command may have changed files too.
+    if (!failed) {
+      const file = String(args.file_path ?? args.notebook_path ?? '').replace(/\\/g, '/')
+      if (WORKSHOP.has(tool) && file.includes('/')) workDir = file.slice(0, file.lastIndexOf('/') + 1)
+      if (WORKSHOP.has(tool) || placeOf(tool) === 'forge') void readJournal($)
+      if (id === MAIN) noteTask($, tool, args, response)
+    }
+    // Boss fights: a failing test run summons one (quietly: a test may fail on purpose); a passing run slays it.
+    // A run sent to the background has no result yet, and a stopped one none at all: neither summons nor slays.
+    const out = response as { stdout?: unknown; stderr?: unknown; backgroundTaskId?: unknown } | undefined
+    if ((tool === 'Bash' || tool === 'PowerShell') && !interrupted && !out?.backgroundTaskId) {
+      const text = failed ? error : `${String(out?.stdout ?? '')}\n${String(out?.stderr ?? '')}`
+      const round = fight(boss, String(args.command ?? ''), failed, text, Date.now())
+      if (round.slain) {
+        const { cmd, fails } = round.slain
+        loot = [{ icon: '👹', name: 'Boss defeated', text: `The tests pass again, after ${fails} failing run${fails === 1 ? '' : 's'}. Ran: ${cmd}`, at: Date.now() }, ...loot].slice(0, 8)
+        says.set(MAIN, { text: 'Boss defeated!', at: Date.now(), big: true })
+        void sound($, 'loot')
+        void award($, 'slayer')
+      }
+      if (round.boss !== boss) {
+        boss = round.boss
+        if (boss?.fails === 3) void notify($, 'boss', `${mine()}: a boss stands`, `${boss.cmd} has failed 3 times in a row.`)
+        void publish($)
+      }
+    }
+  } finally {
+    if (waiting.delete(id)) {
+      if (waiting.size === 0) void answered($)
+      void publish($)
+    }
+  }
+}
+
 function noteTask($: EngineInterface, tool: string, input: Record<string, unknown>, result: unknown) {
   if (tool === 'TaskCreate') {
     const task = (result as { task?: { id?: unknown; subject?: unknown } } | undefined)?.task
@@ -895,14 +941,14 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // A subagent leaves home; it heads to the town hall until its first tool call.
-  on('agent.spawn', async ($, e, next) => {
-    const r = await next(e)
-    if ('agentId' in r && typeof r.agentId === 'string') {
-      setPlace(r.agentId, 'hall', e.description || e.subagentType, e.subagentType)
-      void publish($)
-    }
-    return r
+  // A subagent leaves home; it heads to the town hall until its first tool call. Its task's description comes from
+  // the Agent tool call that started it (noted in tool.call below).
+  on('classic.SubagentStart', async ($, e, next) => {
+    const at = briefs.findIndex(b => b.type === e.agent_type)
+    const brief = at >= 0 ? briefs.splice(at, 1)[0] : undefined
+    setPlace(e.agent_id, 'hall', brief?.description || e.agent_type, e.agent_type)
+    void publish($)
+    return next(e)
   })
 
   on('turn.start', async ($, e, next) => {
@@ -944,42 +990,23 @@ export const register: Register = on => {
       waiting.add(id)
       void publish($)
     }
-    try {
-      const r = await next(e)
-      if (String(e.tool) === 'Artifact' && 'result' in r) void noteArtifact($, id, e as unknown as Record<string, unknown>, r.result).catch(() => undefined)
-      // Where it edits, for the journal; a command may have changed files too.
-      if ('result' in r && !r.isError) {
-        const { file_path, notebook_path } = e as unknown as { file_path?: string; notebook_path?: string }
-        const file = (file_path ?? notebook_path ?? '').replace(/\\/g, '/')
-        if (WORKSHOP.has(String(e.tool)) && file.includes('/')) workDir = file.slice(0, file.lastIndexOf('/') + 1)
-        if (WORKSHOP.has(String(e.tool)) || placeOf(String(e.tool)) === 'forge') void readJournal($)
-      }
-      if (id === MAIN && 'result' in r && !r.isError) noteTask($, String(e.tool), e as unknown as Record<string, unknown>, r.result)
-      // Boss fights: a failing test run summons one (quietly: a test may fail on purpose); a passing run slays it.
-      // A run sent to the background has no result yet, so it neither summons nor slays.
-      const bg = !r.isError && (r.result as { backgroundTaskId?: string } | undefined)?.backgroundTaskId
-      if ((String(e.tool) === 'Bash' || String(e.tool) === 'PowerShell') && !('deny' in r && r.deny) && !bg) {
-        const round = fight(boss, String((e as { command?: string }).command ?? ''), r.isError === true, String(r.text ?? ''), Date.now())
-        if (round.slain) {
-          const { cmd, fails } = round.slain
-          loot = [{ icon: '👹', name: 'Boss defeated', text: `The tests pass again, after ${fails} failing run${fails === 1 ? '' : 's'}. Ran: ${cmd}`, at: Date.now() }, ...loot].slice(0, 8)
-          says.set(MAIN, { text: 'Boss defeated!', at: Date.now(), big: true })
-          void sound($, 'loot')
-          void award($, 'slayer')
-        }
-        if (round.boss !== boss) {
-          boss = round.boss
-          if (boss?.fails === 3) void notify($, 'boss', `${mine()}: a boss stands`, `${boss.cmd} has failed 3 times in a row.`)
-          void publish($)
-        }
-      }
-      return r
-    } finally {
-      if (waiting.delete(id)) {
-        if (waiting.size === 0) void answered($)
-        void publish($)
-      }
+    // The task a new helper is given, for its label when it starts (classic.SubagentStart).
+    if (String(e.tool) === 'Agent' || String(e.tool) === 'Task') {
+      const { description, subagent_type } = e as unknown as { description?: string; subagent_type?: string }
+      briefs = [...briefs, { type: String(subagent_type || 'general-purpose'), description: String(description ?? '') }].slice(-20)
     }
+    return next(e)
+  })
+
+  // What a tool call came to, once it has: published pages, the journal, the quest log and boss fights.
+  on('classic.PostToolUse', async ($, e, next) => {
+    afterTool($, e.agent_id ?? MAIN, e.tool_name, e.tool_input, e.tool_response)
+    return next(e)
+  })
+
+  on('classic.PostToolUseFailure', async ($, e, next) => {
+    afterTool($, e.agent_id ?? MAIN, e.tool_name, e.tool_input, undefined, e.error, e.is_interrupt === true)
+    return next(e)
   })
 
   // A compaction heals. One made in good time (the potion or /compact, not the automatic one) earns a badge.
@@ -1018,6 +1045,8 @@ export const register: Register = on => {
 
   // Main goes home to rest; a finished subagent walks home and leaves.
   on('turn.complete', async ($, e, next) => {
+    // A turn that ends is waiting on no one (a question refused or a call stopped may raise no PostToolUse).
+    if (waiting.delete(e.agentId ?? MAIN) && waiting.size === 0) void answered($)
     if (e.agentId === undefined) {
       mainModel = (e as { usage?: { model?: string } }).usage?.model ?? mainModel
       setPlace(MAIN, 'home')
@@ -1138,7 +1167,8 @@ export const register: Register = on => {
     return { text: 'Agent Dimensions opened.' }
   })
 
-  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+  // Only this mod's own pane (the engine scopes a Pane to the plugin that opened it): never another's, nor AskUserQuestion.
+  on('ui.render', { component: 'Pane' }, async ($, e) => {
     const order = ++begun
     const { Box, Text, Link, Button, Select, Markdown } = $.ui.resolve(e)
     const list = refused.houses ?? (await read($, houses))
@@ -1246,7 +1276,7 @@ export const register: Register = on => {
         ...(lay.above > 0 ? [{ id: 'up', label: '▲ Prev', run: go(lay.prev) }] : []),
         ...(lay.below > 0 ? [{ id: 'down', label: '▼ Next', run: go(lay.above + shown.length) }] : []),
       ]
-      const mark = (h: House) => (h.villagers.some(v => v.waiting) ? '❗' : h.villagers.some(v => v.mode !== 'idle') ? '⚡' : '💤')
+      const mark = (house: House) => (house.villagers.some(v => v.waiting) ? '❗' : house.villagers.some(v => v.mode !== 'idle') ? '⚡' : '💤')
       const bar = lay.paged && (
         <Box key="deckbar" flexDirection="row" flexWrap="wrap" columnGap={2} alignItems="center">
           <Text>
@@ -1258,9 +1288,9 @@ export const register: Register = on => {
           <Select
             key="deck:goto"
             label="Go to"
-            options={list.map(h => ({ value: h.id, label: `${mark(h)} ${h.name}${h.stats?.xp ? ` · Lv ${levelOf(h.stats.xp)}` : ''}` }))}
+            options={list.map(house => ({ value: house.id, label: `${mark(house)} ${house.name}${house.stats?.xp ? ` · Lv ${levelOf(house.stats.xp)}` : ''}` }))}
             value={list[shown[0] ?? 0]?.id}
-            onSelect={id => go(list.findIndex(h => h.id === id), id)()}
+            onSelect={id => go(list.findIndex(house => house.id === id), id)()}
           />
         </Box>
       )

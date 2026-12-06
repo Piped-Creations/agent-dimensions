@@ -310,18 +310,24 @@ test('a failing test run summons a boss; passing tests slay it for loot and a ba
   on('store.set', (_, e) => { store[(e as { key: string }).key] = (e as { value?: unknown }).value; return { value: undefined } as never })
   on('ui.toast', () => ({ value: undefined }) as never)
   on('ui.open', () => ({ value: undefined }) as never)
-  on('tool.call', () => (failing ? { result: {}, text: '(fail) cards\n 1 fail', isError: true } : { result: {}, text: '9 pass\n 0 fail', isError: false }) as never)
   const settle = async () => { for (let i = 0; i < 80; i++) await Promise.resolve() }
+  // A run as the session reports it once done: PostToolUseFailure with its error, or PostToolUse with its output.
+  on('classic.PostToolUse', () => ({}) as never)
+  on('classic.PostToolUseFailure', () => ({}) as never)
+  let n = 0
+  const run = (command: string) => failing
+    ? $.classic.PostToolUseFailure({ tool_name: 'Bash', tool_input: { command }, tool_use_id: String(++n), error: '(fail) cards\n 1 fail' })
+    : $.classic.PostToolUse({ tool_name: 'Bash', tool_input: { command }, tool_use_id: String(++n), tool_response: { stdout: '9 pass\n 0 fail', stderr: '' } })
 
   await $.session.start({ cwd: '/demo', source: 'startup' } as never)
-  await $.tool.call({ tool: 'Bash', command: 'claude plugin test .' } as never)
-  await $.tool.call({ tool: 'Bash', command: 'claude plugin test .' } as never)
+  await run('claude plugin test .')
+  await run('claude plugin test .')
   await settle()
   expect(report?.boss).toMatchObject({ cmd: 'claude plugin test .', fails: 2 })
   expect(report?.loot).toEqual([])
 
   failing = false
-  await $.tool.call({ tool: 'Bash', command: 'claude plugin test .' } as never)
+  await run('claude plugin test .')
   await settle()
   expect(report?.boss).toBeUndefined()
   expect(report?.loot?.[0]).toMatchObject({ icon: '👹', name: 'Boss defeated' })
@@ -369,22 +375,46 @@ test("the Task tools' to-do list is the quest log", async ($, on) => {
   on('fs.write', (_, e) => { report = JSON.parse((e as { text: string }).text) as House; return { value: undefined } as never })
   on('ui.open', () => ({ value: undefined }) as never)
   let made = 0
-  on('tool.call', (_, e) => ({ result: String(e.tool) === 'TaskCreate' ? { task: { id: String(++made), subject: (e as { subject?: string }).subject } } : { success: true }, text: 'ok', isError: false }) as never)
   const settle = async () => { for (let i = 0; i < 80; i++) await Promise.resolve() }
+  // A Task tool call as the session reports it once done (PostToolUse), with the tool's own response.
+  on('classic.PostToolUse', () => ({}) as never)
+  const task = (tool: string, input: Record<string, unknown>) => $.classic.PostToolUse({
+    tool_name: tool, tool_input: input, tool_use_id: String(made + 100),
+    tool_response: tool === 'TaskCreate' ? { task: { id: String(++made), subject: input.subject } } : { success: true },
+  })
 
   await $.session.start({ cwd: '/demo', source: 'startup' } as never)
-  await $.tool.call({ tool: 'TaskCreate', subject: 'Add loot', description: '' } as never)
-  await $.tool.call({ tool: 'TaskCreate', subject: 'Add sounds', description: '' } as never)
-  await $.tool.call({ tool: 'TaskUpdate', taskId: '1', status: 'completed' } as never)
-  await $.tool.call({ tool: 'TaskUpdate', taskId: '2', status: 'in_progress', subject: 'Add theme sounds' } as never)
+  await task('TaskCreate', { subject: 'Add loot', description: '' })
+  await task('TaskCreate', { subject: 'Add sounds', description: '' })
+  await task('TaskUpdate', { taskId: '1', status: 'completed' })
+  await task('TaskUpdate', { taskId: '2', status: 'in_progress', subject: 'Add theme sounds' })
   await settle()
   expect(report?.quests).toEqual([{ id: '1', text: 'Add loot', status: 'completed' }, { id: '2', text: 'Add theme sounds', status: 'in_progress' }])
 
-  await $.tool.call({ tool: 'TaskUpdate', taskId: '2', status: 'deleted' } as never)
+  await task('TaskUpdate', { taskId: '2', status: 'deleted' })
   // With every quest done, the next task starts a new log.
-  await $.tool.call({ tool: 'TaskCreate', subject: 'Ship it', description: '' } as never)
+  await task('TaskCreate', { subject: 'Ship it', description: '' })
   await settle()
   expect(report?.quests).toEqual([{ id: '3', text: 'Ship it', status: 'pending' }])
+})
+
+test('a helper the Agent tool starts walks to the hall under its task', async ($, on) => {
+  let report: House | undefined
+  on('session.start', () => ({ cwd: '/demo' }) as never)
+  on('command.register', () => ({ value: undefined }) as never)
+  on('session.id', () => ({ value: 'own' }) as never)
+  on('env.get', () => ({ value: '/home/t' }) as never)
+  on('fs.write', (_, e) => { report = JSON.parse((e as { text: string }).text) as House; return { value: undefined } as never })
+  on('ui.open', () => ({ value: undefined }) as never)
+  on('tool.call', () => ({ result: {}, text: 'ok', isError: false }) as never)
+  on('classic.SubagentStart', () => ({}) as never)
+  const settle = async () => { for (let i = 0; i < 80; i++) await Promise.resolve() }
+
+  await $.session.start({ cwd: '/demo', source: 'startup' } as never)
+  await $.tool.call({ tool: 'Agent', description: 'Find the bug', subagent_type: 'Explore', prompt: 'Look.' } as never)
+  await $.classic.SubagentStart({ agent_id: 'a1', agent_type: 'Explore' })
+  await settle()
+  expect(report?.villagers.find(v => v.id === 'a1')).toMatchObject({ label: 'Find the bug', type: 'Explore', place: 'hall' })
 })
 
 test('the boss stands by its session on the map and on its card', async ($, on) => {

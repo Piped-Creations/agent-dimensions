@@ -24,14 +24,14 @@ test('the window is given named fields only, each made what it should be: markup
     extra: bad,
     journal: { root: '/work', branch: 'main', changed: bad },
   })
-  const [h] = windowHouses([hostile], now, STALE, ACTIVE)
-  expect(h!.boss).toBeUndefined() // a boss whose count is no number is no boss
-  expect(h!.stats).toEqual({ ctxUsed: 40, model: 'opus' } as never)
-  expect(h!.villagers[0]).toMatchObject({ mode: 'idle', place: 'home', since: 0, say: { text: 'Reading a.ts', at: 0, big: false } })
-  expect(h!.villagers[0]!.waiting).toBeUndefined()
-  expect(h!.artifacts!.map(a => a.url)).toEqual(['https://claude.ai/artifact/abc_1'])
-  expect(h!.journal!.changed).toBe(0)
-  expect('extra' in h!).toBe(false)
+  const [house] = windowHouses([hostile], now, STALE, ACTIVE)
+  expect(house!.boss).toBeUndefined() // a boss whose count is no number is no boss
+  expect(house!.stats).toEqual({ ctxUsed: 40, model: 'opus' } as never)
+  expect(house!.villagers[0]).toMatchObject({ mode: 'idle', place: 'home', since: 0, say: { text: 'Reading a.ts', at: 0, big: false } })
+  expect(house!.villagers[0]!.waiting).toBeUndefined()
+  expect(house!.artifacts!.map(a => a.url)).toEqual(['https://claude.ai/artifact/abc_1'])
+  expect(house!.journal!.changed).toBe(0)
+  expect('extra' in house!).toBe(false)
   // A report that is no report at all is left out; a name is text, and is kept as text.
   const odd = windowHouses(['x', null, { id: 5 }, report(`id${bad}`, { name: bad })], now, STALE, ACTIVE)
   expect(odd).toHaveLength(1)
@@ -50,7 +50,7 @@ test('the window is given named fields only, each made what it should be: markup
 test('whichever session writes, the window shows the same: idle sessions leave it for every writer alike', () => {
   const all = [report('busy'), report('idle', { active: now - ACTIVE - 1 }), report('ended', { ended: true }), report('gone', { updated: now - STALE - 1 })]
   const shown = windowHouses(all, now, STALE, ACTIVE)
-  expect(shown.map(h => h.id)).toEqual(['busy'])
+  expect(shown.map(house => house.id)).toEqual(['busy'])
   expect(stateJs(state(windowHouses([...all].reverse(), now, STALE, ACTIVE)))).toBe(stateJs(state(shown)))
 })
 
@@ -70,25 +70,11 @@ test('one session writes the window, and keeps at it: another takes over only a 
 test('the window opens with a command for each system, and says why where there is no screen', () => {
   expect(fileUrl('C:\\Users\\Zoë O\'Hara\\.claude\\village\\viewer\\index.html')).toBe('file:///C:/Users/Zo%C3%AB%20O%27Hara/.claude/village/viewer/index.html')
   expect(fileUrl('/home/t/.claude/village/viewer/index.html')).toBe('file:///home/t/.claude/village/viewer/index.html')
-  const win = launchPlan({ platform: 'windows' }, 'C:/Users/t t/.claude/village/viewer/index.html')
-  const url = 'file:///C:/Users/t%20t/.claude/village/viewer/index.html'
-  expect('tries' in win && win.tries.map(t => [t.argv.slice(0, 4).join(' '), t.argv[4], t.clean])).toEqual([
-    ['powershell.exe -NoProfile -NonInteractive -Command', `Start-Process msedge -ArgumentList '--app=${url}'`, true],
-    ['powershell.exe -NoProfile -NonInteractive -Command', `Start-Process chrome -ArgumentList '--app=${url}'`, true],
-    ['powershell.exe -NoProfile -NonInteractive -Command', `Start-Process '${url}'`, false],
-  ])
-  const mac = launchPlan({ platform: 'macos' }, '/Users/t/.claude/village/viewer/index.html')
-  expect('tries' in mac && mac.tries.map(t => t.argv)).toEqual([
-    ['open', '-na', 'Google Chrome', '--args', '--app=file:///Users/t/.claude/village/viewer/index.html'],
-    ['open', '-na', 'Microsoft Edge', '--args', '--app=file:///Users/t/.claude/village/viewer/index.html'],
-    ['open', 'file:///Users/t/.claude/village/viewer/index.html'],
-  ])
-  const linux = launchPlan({ platform: 'linux', display: ':0' }, '/home/t/.claude/village/viewer/index.html')
-  expect('tries' in linux && linux.tries.map(t => [t.argv[0], t.argv[1], t.clean])).toEqual([['sh', '-c', true], ['sh', '-c', false]])
-  // The browser is started behind a helper that ends at once: run directly, it would be stopped with the command.
-  expect('tries' in linux && linux.tries[0]!.argv[2]).toContain(`nohup "$b" '--app=file:///home/t/.claude/village/viewer/index.html' >/dev/null 2>&1 &`)
-  expect('tries' in linux && linux.tries[1]!.argv[2]).toContain('nohup xdg-open ')
-  const why = (at: Parameters<typeof launchPlan>[0]) => (launchPlan(at, '/x') as { why?: string }).why
+  const ways = (at: Parameters<typeof launchPlan>[0]) => { const plan = launchPlan(at); return 'tries' in plan ? plan.tries.map(t => [t.how, t.clean]) : plan.why }
+  expect(ways({ platform: 'windows' })).toEqual([['edge', true], ['chrome', true], ['browser', false]])
+  expect(ways({ platform: 'macos' })).toEqual([['mac-chrome', true], ['mac-edge', true], ['mac-browser', false]])
+  expect(ways({ platform: 'linux', display: ':0' })).toEqual([['linux-app', true], ['linux-browser', false]])
+  const why = (at: Parameters<typeof launchPlan>[0]) => (launchPlan(at) as { why?: string }).why
   expect(why({ platform: 'linux' })).toContain('no screen')
   expect(why({ platform: 'linux', display: ':0', ssh: '10.0.0.1 22' })).toContain('SSH')
   expect(why({ platform: 'windows', isHosted: true })).toContain('not run on your computer')
@@ -99,14 +85,14 @@ test('the window opens with a command for each system, and says why where there 
   expect(isKey('window')).toBe(false) // /portal window is the command, never a dimension
 })
 
-type Sent = { key?: string; value?: unknown; name?: string; path?: string; text?: string; argv?: string[] }
+type Sent = { key?: string; value?: unknown; name?: string; path?: string; text?: string; argv?: string[]; init?: { env?: Record<string, string> } }
 const BUILD = '20260101000000-aaaaaaaa'
 /** A session on Windows with one report, the mod's page to copy, and everything written, stored and run kept. */
 function desk(on: Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[1], env: Record<string, string> = {}, fails = 0) {
   const at = Date.now()
   const written = new Map<string, string>()
   const store = new Map<string, unknown>()
-  const ran: string[][] = []
+  const ran: { argv: string[]; env: Record<string, string> }[] = []
   const closed: string[] = []
   const pathOf = (e: unknown) => String((e as Sent).path).replace(/\\/g, '/')
   on('session.start', () => ({ cwd: '/demo' }) as never)
@@ -128,13 +114,15 @@ function desk(on: Parameters<Extract<Parameters<typeof test>[1], (...args: never
     return served(e, { value: JSON.stringify({ id: 'own', name: 'demo-session', cwd: '/demo', updated: at, ended: false, active: at, villagers: [{ id: 'main', label: 'Claude', type: 'main', mode: 'idle', place: 'home', since: at }] }) })
   })
   on('ui.close', (_, e) => { closed.push(String((e as { id?: string }).id)); return { value: undefined } as never })
+  // Each command is fixed text, the same whoever runs it: what varies comes in through its environment.
+  const opens = (r: { argv: string[] }) => /^(Start-Process|Invoke-Item) /.test(r.argv[4] ?? '')
   on('process.run', (_, e) => {
-    ran.push([...((e as Sent).argv ?? [])])
-    return { value: { exitCode: ran.filter(r => r[0] === 'powershell.exe' && r[4]?.startsWith('Start-Process')).length > fails ? 0 : 1, stdout: '', stderr: '' } } as never
+    ran.push({ argv: [...((e as Sent).argv ?? [])], env: (e as Sent).init?.env ?? {} })
+    return { value: { exitCode: ran.filter(opens).length > fails ? 0 : 1, stdout: '', stderr: '' } } as never
   })
-  const starts = () => ran.filter(r => r[4]?.startsWith('Start-Process')).map(r => r[4])
-  // The pins run: on top (-1) or not (-2), read out of the encoded command.
-  const pins = () => ran.filter(r => r[3] === '-EncodedCommand').map(r => /\[IntPtr\]\((-?\d)\)/.exec((globalThis as unknown as { atob: (s: string) => string }).atob(r[4] ?? '').replace(/\0/g, ''))?.[1])
+  const starts = () => ran.filter(opens).map(r => [r.argv.join(' '), r.env.AD_URL])
+  // The pins run: on top (-1) or not (-2).
+  const pins = () => ran.filter(r => r.argv[4]?.startsWith('Add-Type ')).map(r => r.env.AD_PIN)
   return { written, store, starts, closed, pins }
 }
 const said = async ($: { command: { run: (i: never) => Promise<unknown> } }, args: string) => ((await $.command.run({ command: 'portal', args } as never)) as { text?: string }).text ?? ''
@@ -158,10 +146,13 @@ test('/portal window writes the page, the art and the state, and starts a browse
   expect(store.get('window')).toBe(true)
   const state = parsed(written.get(`${dir}/window-state.js`) ?? '')
   expect(state).toMatchObject({ build: BUILD, by: 'own', cfg: { chat: 'auto', key: true } })
-  expect(state.houses.map(h => h.name)).toEqual(['demo-session'])
+  expect(state.houses.map(house => house.name)).toEqual(['demo-session'])
   // Edge would not start: Chrome is tried next, each on the page as a URL (the space in the folder's name encoded).
   const url = 'file:///C:/Users/t%20t/.claude/village/viewer/index.html'
-  expect(starts()).toEqual([`Start-Process msedge -ArgumentList '--app=${url}'`, `Start-Process chrome -ArgumentList '--app=${url}'`])
+  expect(starts()).toEqual([
+    ['powershell.exe -NoProfile -NonInteractive -Command Start-Process msedge -ArgumentList ("--app=" + $env:AD_URL)', url],
+    ['powershell.exe -NoProfile -NonInteractive -Command Start-Process chrome -ArgumentList ("--app=" + $env:AD_URL)', url],
+  ])
 
   expect(await said($, 'window off')).toContain('Window stopped')
   expect(store.get('window')).toBe(false)

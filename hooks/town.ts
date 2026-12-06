@@ -24,8 +24,8 @@ export function at(c: Canvas, x: number, y: number) {
   return x < 0 || y < 0 || x >= c.cols || y >= c.rows * 2 ? -1 : c.px[y * c.cols + x]!
 }
 
-export function box(c: Canvas, x: number, y: number, w: number, h: number, color: number) {
-  for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) dot(c, x + dx, y + dy, color)
+export function box(c: Canvas, x: number, y: number, w: number, height: number, color: number) {
+  for (let dy = 0; dy < height; dy++) for (let dx = 0; dx < w; dx++) dot(c, x + dx, y + dy, color)
 }
 
 /** Paints pixel art: each char of `art` is looked up in `pal`; unknown chars are transparent. */
@@ -158,7 +158,7 @@ const HOUSES_TOP_ROW = 8
 const LINE_ROWS = 5
 export const SLOT = 12
 
-export function layout(cols: number, houses: readonly House[], isLit: (h: House) => boolean): Layout {
+export function layout(cols: number, houses: readonly House[], isLit: (house: House) => boolean): Layout {
   const gap = Math.max(1, Math.floor((cols - BUILDINGS.length * BW) / (BUILDINGS.length + 1)))
   const buildings = BUILDINGS.map((b, i) => {
     const x = gap + i * (BW + gap)
@@ -235,7 +235,7 @@ function route(w: Walker, lay: Layout, to: Spot): [number, number][] {
 }
 
 /** Matches walkers to the agents in `houses`: new ones appear at home, gone ones walk home and vanish. */
-export function syncWalkers(walkers: Map<string, Walker>, houses: readonly House[], lay: Layout, isLit: (h: House) => boolean) {
+export function syncWalkers(walkers: Map<string, Walker>, houses: readonly House[], lay: Layout, isLit: (house: House) => boolean) {
   const seen = new Set<string>()
   for (const house of houses) {
     const home = lay.homes.get(house.id)
@@ -375,9 +375,9 @@ export function drawTown(lay: Layout, walkers: ReadonlyMap<string, Walker>, tick
   box(c, 0, ROAD_TOP, lay.cols, 3, C.road)
   box(c, 0, ROAD_TOP + 3, lay.cols, 1, C.roadEdge)
   for (const { door } of lay.buildings) box(c, door.x - 1, 10, 3, 2, C.road)
-  for (const h of lay.homes.values()) {
-    box(c, h.home.lane, ROAD_TOP + 3, 1, h.home.y - ROAD_TOP - 2, C.road)
-    box(c, h.home.lane, h.home.y, h.x + 7 - h.home.lane, 1, C.road)
+  for (const lot of lay.homes.values()) {
+    box(c, lot.home.lane, ROAD_TOP + 3, 1, lot.home.y - ROAD_TOP - 2, C.road)
+    box(c, lot.home.lane, lot.home.y, lot.x + 7 - lot.home.lane, 1, C.road)
   }
 
   // Buildings.
@@ -400,10 +400,10 @@ export function drawTown(lay: Layout, walkers: ReadonlyMap<string, Walker>, tick
   }
 
   // Houses, one per session.
-  for (const h of lay.homes.values()) {
-    paint(c, h.x, (h.top + 1) * 2, HOUSE_ART, { r: h.lit ? h.accent : C.sleep, w: 0xf6ecd8, d: C.door, y: h.lit ? C.winLit : C.winDark })
-    label(c, h.x - 2, h.top, h.house.name.slice(0, SLOT - 1), h.lit ? C.text : C.textDim)
-    if (!h.lit) label(c, h.x + 7, h.top + 1, (tick >> 2) % 2 === 0 ? 'z' : 'Z', C.textDim)
+  for (const lot of lay.homes.values()) {
+    paint(c, lot.x, (lot.top + 1) * 2, HOUSE_ART, { r: lot.lit ? lot.accent : C.sleep, w: 0xf6ecd8, d: C.door, y: lot.lit ? C.winLit : C.winDark })
+    label(c, lot.x - 2, lot.top, lot.house.name.slice(0, SLOT - 1), lot.lit ? C.text : C.textDim)
+    if (!lot.lit) label(c, lot.x + 7, lot.top + 1, (tick >> 2) % 2 === 0 ? 'z' : 'Z', C.textDim)
   }
 
   for (const t of lay.trees) tree(c, t.x, t.y, tick)

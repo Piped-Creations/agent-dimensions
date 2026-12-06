@@ -273,19 +273,53 @@ Under the cards are three tabs, one open at a time: **⚙ Settings** (dimension,
 
 ## Privacy
 
-The mod collects no analytics. Its one network request: once a day it asks this project's site for the latest version (`https://agentdimensions.com/latest.json`), to tell you when there's an update. Nothing about you or your sessions is sent. Full policy: [agentdimensions.com/privacy](https://agentdimensions.com/privacy/). `/portal updates off`, or **⬆ Update check** in Settings, stops it.
+The mod collects no analytics. Its one network request: once a day it asks this project's site for the latest version (`https://agentdimensions.com/latest.json`), to tell you when there's an update. Nothing about you or your sessions is sent. Full policy: [agentdimensions.com/privacy](https://agentdimensions.com/privacy/). `/portal updates off`, or **⬆ Update check** in Settings, stops it. The section below lists everything else it does.
 
-<details>
-<summary><b>What it does on your computer</b></summary>
+### What it does on your computer
 
-- **Reads** Claude Code's session files under `~/.claude/projects`, to find open sessions and count the tokens that give XP; a session's latest messages, for its bubbles and chat; and the start of a page you publish as an artifact, for its title.
-- **Runs** `git` (read-only: status, last commit) in the folder a session works in. On Windows it also runs PowerShell, to see which Claude sessions are open (from their command lines) and to play sounds. `/portal window` starts your browser on a page on your own computer. The page itself makes no requests: it can load only the local files below. (Your browser is its own program, and does what it always does when it starts.)
-- **Writes** one report per session to `~/.claude/village`, so the sessions on your computer can show each other: folder, agent names, what they're doing and the short lines in their bubbles, to-do items, stats, links to published artifacts, and Git state (branch, counts, last commit message). A report untouched for a week is deleted the next time a session starts. Settings and badges go in Claude Code's plugin storage. From `/portal window` until `/portal window off`, it also writes the window's files there: the page and the dimensions' art in `~/.claude/village/viewer`, and `window-state.js` and `window-dims.js` beside the reports, holding the same things the reports hold. One session rewrites the state when something changes, or every 10 seconds.
-- **Sends** a message to a session only when you send one from a card's chat, which uses tokens like any other prompt. A potion compacts the session only after you confirm.
+Everything the mod reads, runs, writes and sends, for you and for plugin directory reviewers.
+
+**Network.** One host: `agentdimensions.com`. Once a day (and at `/portal updates on`) it fetches `https://agentdimensions.com/latest.json`, a plain GET with no cookies, headers or data from you, to tell you when there's a new version. `/portal updates off` stops it, and then the mod makes no network requests. It downloads no code: an update comes only through Claude Code's own `claude plugin update`.
+
+**Prompts.** The mod never writes a prompt of its own. When you type a reply in a card's chat, it sends exactly your text: as your own prompt to this session, or, for another session's card, as a message to that session (both use tokens like any prompt). A potion compacts this session only after you confirm.
+
+**Programs it runs.** Each command is fixed text in the code. A file path it needs comes in through an environment variable (`AD_…`), never spliced into the command.
+
+| Program | When | Why |
+|---|---|---|
+| `git --no-optional-locks -c core.fsmonitor=false rev-parse` / `status --porcelain=v2 --branch` / `log -1` | Every 30 s, and after an edit, in the folder a session works in | The card's Git line: branch, files not committed, commits not pushed, last commit. Read-only |
+| Windows: `powershell.exe -Command "(Get-CimInstance Win32_Process -Filter "Name='claude.exe'").CommandLine"` | Every 10 s | Which Claude sessions are open (the session ids on their command lines) |
+| Windows: `powershell.exe -Command "(New-Object Media.SoundPlayer $env:AD_SOUND).PlaySync()"` | When a sound plays (`/portal sound off` stops it) | Plays the dimension's WAV: Claude Code has no sound player on Windows |
+| `powershell.exe -Command "Remove-Item -LiteralPath …$env:AD_FILES…"`, or `sh -c 'rm -f …'` | When a session starts | Deletes the mod's own reports in `~/.claude/village` untouched for a week |
+| `powershell.exe -Command "Start-Process msedge` (or `chrome`) `-ArgumentList …"`, or `Invoke-Item`; on macOS `open`; on Linux a Chromium browser or `xdg-open` | At `/portal window` only | Opens the map's page (a local file) in a browser window |
+| Windows: `powershell.exe -Command "Add-Type … SetWindowPos …"` | When the window opens, and at `/portal window top on\|off` | Finds the window titled "Agent Dimensions" and keeps it on top of other windows, or lets it go behind them |
+
+**What it reads.** Claude Code's session files under `~/.claude/projects` (to find open sessions, count the tokens that give XP, and show a session's latest words in its bubbles and chat); the start of a page you publish as an artifact, for its title; its own settings; and dimensions under `~/.claude/village/dimensions`. Environment variables: `USERPROFILE` or `HOME` (where those folders are), `OS`, `DISPLAY` and `WAYLAND_DISPLAY` (whether there's a screen for a window) and `SSH_CONNECTION` and `SSH_TTY` (so it opens no window over SSH). None of it leaves your computer.
+
+**What it writes.** Only under `~/.claude/village`, plus its settings and badges in Claude Code's plugin storage:
+- One report per session (`<session id>.json`), so the sessions on your computer can show each other: folder, agent names, what they're doing and the short lines in their bubbles, to-do items, stats, links to published artifacts and Git state. A report untouched for a week is deleted.
+- From `/portal window` until `/portal window off`: the window's page and the dimensions' art in `~/.claude/village/viewer`, and `window-state.js` and `window-dims.js` beside the reports. The page loads only these local files and makes no requests.
+
+It never writes a build, start-up, settings or instructions file, or anything outside `~/.claude/village`.
+
+**Its hooks.** Every hook only watches: none denies, asks about, holds up or changes a call, a tool's input or output, an agent, or a permission mode. Each passes the event on unchanged (`return next(e)`).
+
+| Hook | What it does with it |
+|---|---|
+| `session.start`, `session.end` | Sets up the map and its timers; writes the session's report one last time at the end |
+| `turn.start`, `turn.complete` | Moves the agent to the town hall or home; at the end of a turn plays the "done" sound, and a finished helper's report becomes loot on its card |
+| `tool.call` | Moves the agent to the building for the tool (Read → library, Bash → forge …), shows a short line about it in its bubble, keeps the to-do list as the quest log, and notes a question waiting for you |
+| `classic.PostToolUse`, `classic.PostToolUseFailure` | After a call: the artifact you published (its link on your card), the folder you edit (for the Git line), the Task tools' quest log, and whether a test run passed or failed (the boss fight) |
+| `classic.SubagentStart` | A new helper appears on the map under its task's description |
+| `classic.PermissionRequest` | Marks the agent as waiting for you, plays the alert and sends a notification (`/portal notify` sets which). It doesn't answer the prompt |
+| `classic.PostCompact` | A compaction heals the session (and may earn the Alchemist badge) |
+| `session.measure` | Refreshes the card's health and limit bars; warns once when health is low |
+| `command.run` for `/portal` only | Runs the mod's own command: opens the map, switches dimensions and changes its settings |
+| `ui.render` for its own `Pane` only | Draws the map and cards in its own pane. Never another plugin's, and never a question dialog |
+
+**What it adds.** One command, `/portal`, and one skill, `make-dimension`, which helps you make a dimension of your own and asks before it starts. It calls no other plugin.
 
 Claude Code itself talks to Anthropic as usual. The map and cards show folder names and branches, so check before you share a screenshot.
-
-</details>
 
 ## License
 

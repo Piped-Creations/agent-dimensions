@@ -86,7 +86,7 @@ function shade(c: Canvas, x: number, y: number) {
 // ===========================================================================
 // Layout.
 // ===========================================================================
-export function bigLayout(cols: number, houses: readonly House[], isLit: (h: House) => boolean, fillRows = 0): Layout {
+export function bigLayout(cols: number, houses: readonly House[], isLit: (house: House) => boolean, fillRows = 0): Layout {
   const gap = Math.max(1, Math.floor((cols - BUILDINGS.length * BW) / (BUILDINGS.length + 1)))
   const buildings = BUILDINGS.map((b, i) => {
     const x = gap + i * (BW + gap)
@@ -341,7 +341,7 @@ function butterflies(c: Canvas, lay: Layout, t: number) {
 // ===========================================================================
 // People: 5 wide, 10 tall, standing on (x, y).
 // ===========================================================================
-const PERSON = ['.hhh.', 'hhhhh', 'heseh', '.sss.', 'aAAAa', 'sAAAs', '.AAA.', '.ppp.']
+const PERSON = ['.HHH.', 'HHHHH', 'HeseH', '.sss.', 'aAAAa', 'sAAAs', '.AAA.', '.ppp.']
 const LEGS_STAND = ['.p.p.', '.b.b.']
 const LEGS_WALK = ['p...p', 'b...b']
 
@@ -352,7 +352,7 @@ function person(c: Canvas, w: Walker, t: number) {
   for (let dx = -2; dx <= 2; dx++) shade(c, x + dx, y + 1)
   const walking = w.moved && (t >> 1) % 2 === 0
   paint(c, x - 2, y - 9, [...PERSON, ...(walking ? LEGS_WALK : LEGS_STAND)], {
-    h: w.hair,
+    H: w.hair,
     e: asleep ? C.skinDark : C.eye,
     s: C.skin,
     a: darker(shirt),
@@ -385,9 +385,9 @@ export function drawBigTown(lay: Layout, walkers: ReadonlyMap<string, Walker>, t
   }
 
   // Paths from the road to each house.
-  for (const h of lay.homes.values()) {
-    box(c, h.home.lane - 1, ROAD + ROAD_H + 1, 3, Math.max(0, h.home.y - ROAD - ROAD_H), C.path)
-    box(c, h.home.lane - 1, h.home.y - 1, h.x + 10 - h.home.lane, 3, C.path)
+  for (const lot of lay.homes.values()) {
+    box(c, lot.home.lane - 1, ROAD + ROAD_H + 1, 3, Math.max(0, lot.home.y - ROAD - ROAD_H), C.path)
+    box(c, lot.home.lane - 1, lot.home.y - 1, lot.x + 10 - lot.home.lane, 3, C.path)
   }
 
   const crew = [...walkers.values()]
@@ -398,10 +398,10 @@ export function drawBigTown(lay: Layout, walkers: ReadonlyMap<string, Walker>, t
     label(c, x + Math.floor((BW - name.length) / 2), 0, name, busy ? C.text : C.textDim)
   }
 
-  for (const h of lay.homes.values()) {
-    house(c, h.x, (h.top + 1) * 2, h.accent, h.lit, t)
-    const name = h.house.name.slice(0, SLOT - 2)
-    label(c, h.x + 6 - Math.floor(name.length / 2), h.top, name, h.lit ? C.text : C.textDim)
+  for (const lot of lay.homes.values()) {
+    house(c, lot.x, (lot.top + 1) * 2, lot.accent, lot.lit, t)
+    const name = lot.house.name.slice(0, SLOT - 2)
+    label(c, lot.x + 6 - Math.floor(name.length / 2), lot.top, name, lot.lit ? C.text : C.textDim)
   }
 
   for (const tr of lay.trees) tree(c, tr.x, tr.y, t)
