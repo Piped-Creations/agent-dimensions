@@ -253,3 +253,6 @@ export const GUIDE: [string, string][] = [
   ['🏆 Badges', 'achievements. A card shows all eight, lit where its session earned one: hover any of them to see how it is earned.'],
   ['🏺 Artifacts', 'what the session published, newest first: small outlined slots at the left of the card\'s last line, each a link that opens it. 🖼️ Published under the cards lists every session\'s by title.'],
 ]
+
+/** A failed call's error says it never ran: the person or a rule refused it, or a hook blocked it. */
+export const neverRan = (error: string) => /permission|denied|rejected|doesn't want to proceed|blocked by|hook/i.test(error.split('\n')[0] ?? '')

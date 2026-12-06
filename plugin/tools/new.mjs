@@ -1,4 +1,4 @@
-// Starts a dimension of your own from a copy of one of the mod's: `node tools/new.mjs <name> [--from tribe] [--here]`.
+// Starts a dimension of your own from a copy of one of the mod's: `node plugin/tools/new.mjs <name> [--from tribe] [--here]`.
 // It goes in ~/.claude/village/dimensions/<name>, where the mod finds it; with --here, in this repository's dimensions/
 // folder, for a pull request. Then edit its files, and run /portal <name> to see it.
 import { cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -14,9 +14,10 @@ const here = args.includes('--here') && args.splice(args.indexOf('--here'), 1).l
 const from = flag('--from') ?? 'tribe'
 const [key] = args
 const mod = fileURLToPath(new URL('../dimensions', import.meta.url))
+const tools = fileURLToPath(new URL('.', import.meta.url))
 const stop = why => { console.error(why); process.exit(1) }
 
-if (!key) stop('Usage: node tools/new.mjs <name> [--from tribe] [--here]')
+if (!key) stop('Usage: node plugin/tools/new.mjs <name> [--from tribe] [--here]')
 if (!isKey(key)) stop(`"${key}" won't do: 2 to 20 of a-z, 0-9 and single dashes, starting with a letter, and not a word /portal uses.`)
 if (!isKey(from) || !existsSync(join(mod, from, 'dimension.json'))) stop(`There is no dimension called ${from} to start from.`)
 if (existsSync(join(mod, key))) stop(`The mod already has a dimension called ${key}: pick another name.`)
@@ -39,7 +40,7 @@ writeFileSync(join(to, 'dimension.json'), JSON.stringify({ ...meta, name: title,
 
 console.log(`Made ${to}, a copy of ${from}.
 Next:
-  1. Change its files: dimensions/README.md says what each one is.
-  2. node tools/check.mjs "${to}"     what the mod would refuse, and why
-  3. node tools/preview.mjs "${to}"   a page with its map, characters and boss
+  1. Change its files: ${join(mod, 'README.md')} says what each one is.
+  2. node "${join(tools, 'check.mjs')}" "${to}"     what the mod would refuse, and why
+  3. node "${join(tools, 'preview.mjs')}" "${to}"   a page with its map, characters and boss
   4. /portal ${key}                    in Claude Code: step through to it (it reads the folder again each time)`)

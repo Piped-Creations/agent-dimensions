@@ -1,4 +1,4 @@
-// Checks dimension folders by the rules the mod itself applies: `node tools/check.mjs [folder...]` (Node 22.18 or later).
+// Checks dimension folders by the rules the mod itself applies: `node plugin/tools/check.mjs [folder...]` (Node 22.18 or later).
 // With no folder, every one in dimensions/. It only reads: nothing in a folder is ever run.
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join, relative, resolve, sep } from 'node:path'

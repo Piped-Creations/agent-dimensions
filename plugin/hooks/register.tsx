@@ -16,7 +16,7 @@ import { drawBeach } from './beach'
 import { BIG_MIN_COLS, bigLayout, drawBigTown } from './bigtown'
 import { drawBoard } from './board'
 import { CHATS, sayFor } from './say'
-import { BADGES, cacheHit, cacheTtl, className, fight, focusOf, hpOf, levelOf, lootIcon, LOW_HP, POTION_HP, reportText, sessionHp, VETERAN_LEVEL, xpOf } from './stats'
+import { BADGES, cacheHit, cacheTtl, className, fight, focusOf, hpOf, levelOf, lootIcon, LOW_HP, POTION_HP, neverRan, reportText, sessionHp, VETERAN_LEVEL, xpOf } from './stats'
 import type { Usage } from './stats'
 import type { Chat, Say } from './say'
 import { HIDDEN_MS, INTRO_MS, PORTAL_MS, portalSvg } from './portal'
@@ -810,7 +810,6 @@ function setQuests($: EngineInterface, next: typeof quests) {
   void publish($)
 }
 
-/** The Task tools keep the to-do list one task at a time: a new task is a new quest, an update moves or drops it. */
 /** Helpers asked for by the Agent tool and not started yet: their task, for their label. */
 let briefs: { type: string; description: string }[] = []
 
@@ -822,6 +821,11 @@ function afterTool($: EngineInterface, id: string, tool: string, input: unknown,
   const args = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const failed = error !== undefined
   try {
+    if (tool === 'Agent' || tool === 'Task') {
+      const type = String(args.subagent_type || 'general-purpose'), description = String(args.description ?? '')
+      const at = briefs.findIndex(b => b.type === type && b.description === description)
+      if (at >= 0) briefs.splice(at, 1)
+    }
     if (tool === 'Artifact' && !failed) void noteArtifact($, id, args, response).catch(() => undefined)
     // Where it edits, for the journal; a command may have changed files too.
     if (!failed) {
@@ -833,7 +837,7 @@ function afterTool($: EngineInterface, id: string, tool: string, input: unknown,
     // Boss fights: a failing test run summons one (quietly: a test may fail on purpose); a passing run slays it.
     // A run sent to the background has no result yet, and a stopped one none at all: neither summons nor slays.
     const out = response as { stdout?: unknown; stderr?: unknown; backgroundTaskId?: unknown } | undefined
-    if ((tool === 'Bash' || tool === 'PowerShell') && !interrupted && !out?.backgroundTaskId) {
+    if ((tool === 'Bash' || tool === 'PowerShell') && !interrupted && !out?.backgroundTaskId && !(failed && neverRan(error))) {
       const text = failed ? error : `${String(out?.stdout ?? '')}\n${String(out?.stderr ?? '')}`
       const round = fight(boss, String(args.command ?? ''), failed, text, Date.now())
       if (round.slain) {
@@ -857,6 +861,7 @@ function afterTool($: EngineInterface, id: string, tool: string, input: unknown,
   }
 }
 
+/** The Task tools keep the to-do list one task at a time: a new task is a new quest, an update moves or drops it. */
 function noteTask($: EngineInterface, tool: string, input: Record<string, unknown>, result: unknown) {
   if (tool === 'TaskCreate') {
     const task = (result as { task?: { id?: unknown; subject?: unknown } } | undefined)?.task

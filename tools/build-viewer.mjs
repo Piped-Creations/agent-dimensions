@@ -26,8 +26,9 @@ try {
     `export { BADGES, levelOf, span, modelName } from '${from('hooks/stats')}'`,
   ].join('\n'))
   const built = join(scratch, 'built.js')
-  execFileSync('npx', ['-y', ESBUILD, `"${entry}"`, '--bundle', '--format=iife', '--global-name=__ad', '--target=es2020', '--charset=utf8', '--legal-comments=none', '--log-level=warning', `"--outfile=${built}"`], { stdio: 'inherit', shell: true })
-  // Readable, not minified, so a reviewer can read it. Less the entry's line, which names this run's scratch folder.
+  execFileSync('npx', ['-y', ESBUILD, `"${entry}"`, '--bundle', '--format=iife', '--global-name=__ad', '--target=es2020', '--charset=utf8', '--legal-comments=none', '--log-level=warning', `"--outfile=${built}"`], { stdio: 'inherit', shell: true, cwd: resolve(root, '..') })
+  // Readable, not minified, so a reviewer can read it. esbuild runs from the repository's root, wherever this is run
+  // from, so the module path comments come out the same. Less the entry's line, which names this run's scratch folder.
   code = readFileSync(built, 'utf8').replace(/^\s*\/\/ .*\/ad-viewer-[^/]+\/entry\.ts\n/m, '').trim()
 } finally {
   rmSync(scratch, { recursive: true, force: true })

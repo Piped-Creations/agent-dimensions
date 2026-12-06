@@ -73,7 +73,7 @@ moon-base/
 
 ### The drawings
 
-Plain SVG, a small part of it. Start from a copy and change it, and run `tools/check.mjs` as you go.
+Plain SVG, a small part of it. Start from a copy and change it, and run `plugin/tools/check.mjs` as you go.
 
 - `map.svg` opens with `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1376 768">`; every other drawing with
   `viewBox="-40 -75 80 85"`, feet at `0,0`, about 50 tall.

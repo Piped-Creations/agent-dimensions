@@ -5,7 +5,7 @@ import type { House, Stats } from '../types'
 import { rtsOverlay } from './rts'
 import { paneLayout } from './layout'
 import { FIXTURES, fixture, listed, served } from './dimension-fixture'
-import { bars, cacheHit, cacheTtl, className, explain, fight, focusOf, hpOf, levelOf, reportText, testRun, xpOf } from './stats'
+import { bars, cacheHit, cacheTtl, className, explain, fight, focusOf, hpOf, levelOf, neverRan, reportText, testRun, xpOf } from './stats'
 
 const PANE = { plugin: 'agent-dimensions', component: 'Pane', requestId: 'agent-dimensions', surface: 'desktop',
   props: { title: 'Agent Dimensions', isFocused: false, bodyColumns: 120, placement: 'dock', scroll: { offset: 0, bodyRows: 50 }, view: {} } } as const
@@ -408,9 +408,13 @@ test('a helper the Agent tool starts walks to the hall under its task', async ($
   on('ui.open', () => ({ value: undefined }) as never)
   on('tool.call', () => ({ result: {}, text: 'ok', isError: false }) as never)
   on('classic.SubagentStart', () => ({}) as never)
+  on('classic.PostToolUseFailure', () => ({}) as never)
   const settle = async () => { for (let i = 0; i < 80; i++) await Promise.resolve() }
 
   await $.session.start({ cwd: '/demo', source: 'startup' } as never)
+  // A call refused before a helper started leaves no task behind for the next helper of its type.
+  await $.tool.call({ tool: 'Agent', description: 'Audit auth', subagent_type: 'Explore', prompt: 'Look.' } as never)
+  await $.classic.PostToolUseFailure({ tool_name: 'Agent', tool_input: { description: 'Audit auth', subagent_type: 'Explore' }, tool_use_id: 'x1', error: 'Permission to use Agent has been denied.' })
   await $.tool.call({ tool: 'Agent', description: 'Find the bug', subagent_type: 'Explore', prompt: 'Look.' } as never)
   await $.classic.SubagentStart({ agent_id: 'a1', agent_type: 'Explore' })
   await settle()
@@ -600,4 +604,12 @@ test('a newer release is told above the menu, with how to update; none is told w
   expect(await told()).toBe(true)
   await $.command.run({ command: 'portal', args: 'updates off' } as never)
   expect(await told()).toBe(false)
+})
+
+test('a test command refused before it ran is no failing run', () => {
+  expect(neverRan('Permission to use Bash has been denied.')).toBe(true)
+  expect(neverRan("The user doesn't want to proceed with this tool use.")).toBe(true)
+  expect(neverRan('PreToolUse:Bash hook error: blocked')).toBe(true)
+  expect(neverRan('(fail) cards\n 1 fail')).toBe(false)
+  expect(neverRan('Exit code 1\nerror: permission denied in test output')).toBe(false)
 })
