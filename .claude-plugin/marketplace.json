@@ -2,5 +2,5 @@
   "name": "agent-dimensions",
   "description": "Agent Dimensions, a Claude Code mod: your sessions and agents as characters on an RTS-style map, in 12 dimensions",
   "owner": { "name": "Piped Creations" },
-  "plugins": [{ "name": "agent-dimensions", "source": "./" }]
+  "plugins": [{ "name": "agent-dimensions", "source": "./plugin" }]
 }

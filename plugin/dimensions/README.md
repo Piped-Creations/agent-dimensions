@@ -17,7 +17,7 @@ command.
 **Or by hand:** you need [Node.js](https://nodejs.org) 22.18 or later, and a copy of this repository.
 
 ```
-node tools/new.mjs moon-base --from reef
+node plugin/tools/new.mjs moon-base --from reef
 ```
 
 That copies Reef to `~/.claude/village/dimensions/moon-base/`, where the mod looks for your own dimensions. Change its
@@ -25,8 +25,8 @@ files, then:
 
 | To | Run |
 |---|---|
-| See what the mod would refuse, and why | `node tools/check.mjs ~/.claude/village/dimensions/moon-base` |
-| See its map, areas, characters and boss on one page | `node tools/preview.mjs ~/.claude/village/dimensions/moon-base` |
+| See what the mod would refuse, and why | `node plugin/tools/check.mjs ~/.claude/village/dimensions/moon-base` |
+| See its map, areas, characters and boss on one page | `node plugin/tools/preview.mjs ~/.claude/village/dimensions/moon-base` |
 | Step through to it in Claude Code | `/portal moon-base` (it reads the folder again each time) |
 | List every dimension, and anything left out | `/portal dimensions` |
 
@@ -108,11 +108,11 @@ and a plain stand-in is drawn (or the classic chime plays). `/portal dimensions`
 **With anyone:** send them the folder. They put it in `~/.claude/village/dimensions/`. See
 [LICENSE](../LICENSE) for what you may share.
 
-**In the mod, for everyone:** open a pull request that adds your folder to `dimensions/` (`node tools/new.mjs
+**In the mod, for everyone:** open a pull request that adds your folder to `plugin/dimensions/` (`node plugin/tools/new.mjs
 <name> --here` starts one there).
 
 - Change only your folder. Anything else goes to a full review.
 - An automatic check runs the same rules on it.
 - Make the art yourself, or use art you have the right to share. No other game's or company's characters, names or
   logos.
-- [CONTRIBUTING.md](../CONTRIBUTING.md) covers the terms.
+- [CONTRIBUTING.md](../../CONTRIBUTING.md) covers the terms.
