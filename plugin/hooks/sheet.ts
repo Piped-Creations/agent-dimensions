@@ -85,7 +85,7 @@ export function spot(rts: RtsTheme, v: Villager) {
 }
 
 /** A part that explains itself on hover: where it is, and the note it shows. */
-type Hot = { x: number; y: number; w: number; h: number; title?: string; age?: string; lines: string[] }
+type Hot = { x: number; y: number; w: number; height: number; title?: string; age?: string; lines: string[] }
 
 /** The card's SVG, its size in pixels, and what it says for a reader that cannot see it. */
 export function sheetSvg(a: SheetArgs) {
@@ -97,7 +97,7 @@ export function sheetSvg(a: SheetArgs) {
   // A note's line holds about this many characters.
   const chars = Math.floor((w - 36) / 5.3)
   const hot = (hx: number, hy: number, hw: number, hh: number, text: string, title?: string, age?: string) =>
-    hots.push({ x: hx, y: hy, w: hw, h: hh, title, age, lines: wrap(text, chars, 6) })
+    hots.push({ x: hx, y: hy, w: hw, height: hh, title, age, lines: wrap(text, chars, 6) })
   const said: string[] = [home.name]
   const where = (v: Villager) => spot(rts, v)
   const rule = (ry: number) => out.push(`<line x1="${PAD}" x2="${w - PAD}" y1="${ry}" y2="${ry}" stroke="#ffffff14"/>`)
@@ -213,7 +213,7 @@ export function sheetSvg(a: SheetArgs) {
         out.push(`<rect x="${sx}" y="${y}" width="22" height="22" rx="5" fill="${lit ? `${GOLD}22` : '#ffffff0b'}" stroke="${lit ? GOLD : '#ffffff22'}"/>`)
         if (!it) continue
         out.push(`<text x="${sx + 11}" y="${y + 15.5}" text-anchor="middle" font-size="12.5">${x(it.icon)}</text>`)
-        hots.push({ x: sx - 1, y: y - 1, w: 24, h: 24, title: `${it.icon} ${lit ? 'New: ' : ''}${cut(whose(it), chars - 12)}`, age: `${span(now - it.at)} ago`, lines: [...(it.task ? wrap(`Task: ${it.task}`, chars, 2) : []), ...wrap(it.text, chars, 5)] })
+        hots.push({ x: sx - 1, y: y - 1, w: 24, height: 24, title: `${it.icon} ${lit ? 'New: ' : ''}${cut(whose(it), chars - 12)}`, age: `${span(now - it.at)} ago`, lines: [...(it.task ? wrap(`Task: ${it.task}`, chars, 2) : []), ...wrap(it.text, chars, 5)] })
       }
       if (items.length > 0) said.push(`${items.length} loot`)
       y += 28
@@ -255,7 +255,7 @@ export function sheetSvg(a: SheetArgs) {
       const mark = { completed: '✓', in_progress: '▶', pending: '○' }
       const rows = qs.slice(0, 6).map(q => cut(`${mark[q.status]} ${q.text}`, chars))
       if (qs.length > 6) rows.push(`… and ${qs.length - 6} more`)
-      hots.push({ x: 8, y: top - 3, w: w - 16, h: y - top + 2, title: `📋 Quests ${done}/${qs.length}`, lines: rows })
+      hots.push({ x: 8, y: top - 3, w: w - 16, height: y - top + 2, title: `📋 Quests ${done}/${qs.length}`, lines: rows })
       said.push(`quests ${done}/${qs.length}${on ? ` ▶ ${on.text}` : ''}`)
       y += 2
     }
@@ -310,7 +310,7 @@ export function sheetSvg(a: SheetArgs) {
         + `<text x="${hx + hw - 9}" y="${hy + 44}" text-anchor="end" font-size="10.5" fill="#cfd5df">${hp}%</text>`)
       + `<circle cx="${hx + 14}" cy="${hy + 53}" r="3.5" fill="${at.dot}"/>`
       + `<text x="${hx + 23}" y="${hy + 57}" font-size="10.5" fill="${at.ink}">${x(cut(at.text, room))}</text>`)
-    if (!a.split && (label.length > room || v.say)) hots.push({ x: hx + 2, y: hy + 1, w: hw - 4, h: 62, title: `↳ ${cut(label, chars - 2)}`, lines: wrap(`${cls}, a helper (subagent).${v.say ? ` ${v.say.text}.` : ''}`, chars, 3) })
+    if (!a.split && (label.length > room || v.say)) hots.push({ x: hx + 2, y: hy + 1, w: hw - 4, height: 62, title: `↳ ${cut(label, chars - 2)}`, lines: wrap(`${cls}, a helper (subagent).${v.say ? ` ${v.say.text}.` : ''}`, chars, 3) })
     said.push(`helper ${label} (${cls}) ${at.text}`)
   })
   const height = a.split ? cardH : cardH + under
@@ -318,7 +318,7 @@ export function sheetSvg(a: SheetArgs) {
   // The notes: each part's own, under it where there is room, else over it. Shown while its part is hovered.
   const notes = hots.map((t, i) => {
     const nh = (t.title ? 26 : 10) + 14 * t.lines.length + 4
-    let ny = t.y + t.h + 5
+    let ny = t.y + t.height + 5
     if (ny + nh > height - 3) ny = t.y - nh - 5
     if (ny < 3) ny = Math.max(3, height - nh - 3)
     return `<g id="n${i}" class="n"><rect x="6" y="${ny}" width="${w - 12}" height="${nh}" rx="7" fill="#0b0f17" stroke="${GOLD}"/>`
@@ -328,7 +328,7 @@ export function sheetSvg(a: SheetArgs) {
       + '</g>'
   })
   const css = `.n{visibility:hidden;pointer-events:none}.h{fill:#fff;fill-opacity:0}.h:hover{fill-opacity:.07}${hots.map((_, i) => `#h${i}:hover~#n${i}`).join(',')}{visibility:visible}`
-  const head = (h: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="Segoe UI, system-ui, sans-serif">`
+  const head = (height: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${height}" viewBox="0 0 ${w} ${height}" font-family="Segoe UI, system-ui, sans-serif">`
   const edge = `fill="url(#sheet-bg)" stroke="${a.lit ? '#ffffff' : color}" stroke-opacity="${a.lit ? '.95' : '.75'}"${a.lit ? ' stroke-width="2"' : ''}`
   // Split, the card is open at the bottom: its sides run down into the line the pane draws under it.
   const card = a.split
@@ -340,7 +340,7 @@ export function sheetSvg(a: SheetArgs) {
     + card
     + out.join('') + (a.split ? '' : small.join(''))
     + banners.join('')
-    + hots.map((t, i) => `<rect id="h${i}" class="h" x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="5"/>`).join('')
+    + hots.map((t, i) => `<rect id="h${i}" class="h" x="${t.x}" y="${t.y}" width="${t.w}" height="${t.height}" rx="5"/>`).join('')
     + notes.join('')
     + '</svg>'
   const helperCards = a.split && small.length > 0 ? { svg: `${head(under)}${small.join('')}</svg>`, height: under } : undefined

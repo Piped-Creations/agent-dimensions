@@ -1,3 +1,5 @@
+import type { EngineInterface } from 'claude-code'
+
 import type { House, Mode, Place, Stats, Villager } from '../types'
 import type { RtsTheme } from './rts-themes'
 
@@ -66,35 +68,35 @@ function stats(v: unknown): Stats | undefined {
 }
 
 function house(v: unknown): House | undefined {
-  const h = rec(v)
-  const id = str(h?.id, 80)
-  if (!h || !id) return undefined
-  const crew = list(h.villagers, 40).map(villager).filter(a => a !== undefined)
-  const boss = rec(h.boss)
-  const j = rec(h.journal)
+  const raw = rec(v)
+  const id = str(raw?.id, 80)
+  if (!raw || !id) return undefined
+  const crew = list(raw.villagers, 40).map(villager).filter(a => a !== undefined)
+  const boss = rec(raw.boss)
+  const j = rec(raw.journal)
   const last = rec(j?.last)
-  const badge = rec(h.newBadge)
+  const badge = rec(raw.newBadge)
   return {
     id,
-    name: str(h.name, 60) || id.slice(0, 8),
-    cwd: str(h.cwd, 260) ?? '',
+    name: str(raw.name, 60) || id.slice(0, 8),
+    cwd: str(raw.cwd, 260) ?? '',
     updated: 0,
     ended: false,
     villagers: crew,
-    unmanaged: h.unmanaged === true || undefined,
-    artifacts: list(h.artifacts, 12).map(rec).flatMap(a => {
+    unmanaged: raw.unmanaged === true || undefined,
+    artifacts: list(raw.artifacts, 12).map(rec).flatMap(a => {
       const url = str(a?.url, 200)
       return a && url && ARTIFACT_LINK.test(url) ? [{ title: str(a.title, 80) || 'Artifact', url, at: num(a.at) ?? 0, by: str(a.by, 80) ?? '' }] : []
     }),
-    stats: stats(h.stats),
-    loot: list(h.loot, 8).map(rec).flatMap(l => (l ? [{ icon: str(l.icon, 8) ?? '', name: str(l.name, 40) ?? '', text: str(l.text, 600) ?? '', at: num(l.at) ?? 0, task: str(l.task, 200) }] : [])),
+    stats: stats(raw.stats),
+    loot: list(raw.loot, 8).map(rec).flatMap(l => (l ? [{ icon: str(l.icon, 8) ?? '', name: str(l.name, 40) ?? '', text: str(l.text, 600) ?? '', at: num(l.at) ?? 0, task: str(l.task, 200) }] : [])),
     boss: boss && num(boss.fails) !== undefined ? { cmd: str(boss.cmd, 200) ?? '', fails: num(boss.fails)!, since: num(boss.since) ?? 0 } : undefined,
-    quests: list(h.quests, 12).map(rec).flatMap(q => (q ? [{ id: str(q.id, 40), text: str(q.text, 200) ?? '', status: q.status === 'completed' || q.status === 'in_progress' ? q.status : 'pending' as const }] : [])),
+    quests: list(raw.quests, 12).map(rec).flatMap(q => (q ? [{ id: str(q.id, 40), text: str(q.text, 200) ?? '', status: q.status === 'completed' || q.status === 'in_progress' ? q.status : 'pending' as const }] : [])),
     journal: j && str(j.branch, 100) !== undefined ? {
       root: str(j.root, 260) ?? '', branch: str(j.branch, 100)!, worktree: str(j.worktree, 100), changed: num(j.changed) ?? 0, conflicts: num(j.conflicts), ahead: num(j.ahead), behind: num(j.behind),
       last: last ? { text: str(last.text, 200) ?? '', at: num(last.at) ?? 0 } : undefined,
     } : undefined,
-    badges: list(h.badges, 20).flatMap(b => str(b, 40) ?? []),
+    badges: list(raw.badges, 20).flatMap(b => str(b, 40) ?? []),
     newBadge: badge && str(badge.id, 40) ? { id: str(badge.id, 40)!, at: num(badge.at) ?? 0 } : undefined,
   }
 }
@@ -106,11 +108,11 @@ function house(v: unknown): House | undefined {
 export function windowHouses(all: readonly unknown[], now: number, staleMs: number, activeMs: number): House[] {
   return all
     .filter(v => {
-      const h = rec(v)
-      return h !== undefined && h.ended !== true && now - (num(h.updated) ?? 0) <= staleMs && now - (num(h.active) ?? 0) < activeMs
+      const raw = rec(v)
+      return raw !== undefined && raw.ended !== true && now - (num(raw.updated) ?? 0) <= staleMs && now - (num(raw.active) ?? 0) < activeMs
     })
     .map(house)
-    .filter(h => h !== undefined)
+    .filter(house => house !== undefined)
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
     .slice(0, 60)
 }
@@ -170,7 +172,9 @@ export function fileUrl(path: string) {
   return `file:///${parts.map((p, i) => (i === 0 && /^[A-Za-z]:$/.test(p) ? p : encodeURIComponent(p).replace(/'/g, '%27'))).join('/')}`
 }
 
-export type Launch = { tries: { argv: string[]; clean: boolean }[] } | { why: string }
+/** A way to open the page: a browser's app window (no tabs, no address bar), or the person's own browser. */
+export type How = 'edge' | 'chrome' | 'browser' | 'mac-chrome' | 'mac-edge' | 'mac-browser' | 'linux-app' | 'linux-browser'
+export type Launch = { tries: { how: How; clean: boolean }[] } | { why: string }
 export type Where = {
   platform?: string
   isHosted?: boolean
@@ -181,91 +185,72 @@ export type Where = {
 }
 
 /**
- * The commands that open `file` in a window, to try in order: a browser's app window (no tabs, no address bar) first,
- * the person's own browser last (`clean` false). Each starts the browser and ends at once: a browser run directly would
- * be stopped with the command. Or why there is no window to open here.
+ * The ways to open the page in a window, to try in order: a browser's app window first, the person's own browser last
+ * (`clean` false). Or why there is no window to open here.
  */
-export function launchPlan(at: Where, file: string): Launch {
+export function launchPlan(at: Where): Launch {
   if (at.isHosted || at.isWorkspaceRemote) return { why: 'this session does not run on your computer' }
   if (at.ssh) return { why: 'this session runs over SSH' }
-  const url = fileUrl(file) // no quote of either kind is left in it
-  const app = `--app=${url}`
-  if (at.platform === 'windows') {
-    const ps = (command: string) => ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', command]
-    return { tries: [
-      { argv: ps(`Start-Process msedge -ArgumentList '${app}'`), clean: true },
-      { argv: ps(`Start-Process chrome -ArgumentList '${app}'`), clean: true },
-      { argv: ps(`Start-Process '${url}'`), clean: false },
-    ] }
-  }
-  if (at.platform === 'macos') {
-    return { tries: [
-      { argv: ['open', '-na', 'Google Chrome', '--args', app], clean: true },
-      { argv: ['open', '-na', 'Microsoft Edge', '--args', app], clean: true },
-      { argv: ['open', url], clean: false },
-    ] }
-  }
+  if (at.platform === 'windows') return { tries: [{ how: 'edge', clean: true }, { how: 'chrome', clean: true }, { how: 'browser', clean: false }] }
+  if (at.platform === 'macos') return { tries: [{ how: 'mac-chrome', clean: true }, { how: 'mac-edge', clean: true }, { how: 'mac-browser', clean: false }] }
   if (at.platform === 'wsl') return { why: 'there is no window from WSL yet' }
   if (at.platform === 'linux') {
     if (!at.display) return { why: 'there is no screen here (a container or a server)' }
-    const sh = (script: string) => ['sh', '-c', script]
-    return { tries: [
-      { argv: sh(`for b in google-chrome google-chrome-stable chromium chromium-browser microsoft-edge; do if command -v "$b" >/dev/null 2>&1; then nohup "$b" '${app}' >/dev/null 2>&1 & exit 0; fi; done; exit 1`), clean: true },
-      { argv: sh(`command -v xdg-open >/dev/null 2>&1 || exit 1; nohup xdg-open '${url}' >/dev/null 2>&1 &`), clean: false },
-    ] }
+    return { tries: [{ how: 'linux-app', clean: true }, { how: 'linux-browser', clean: false }] }
   }
   return { why: 'this system is not one it knows how to open a window on' }
 }
 
 /**
- * Windows: the command that keeps the window on top of others (`on`), or lets it go behind them again. It looks for the
- * window by its title for up to `waitS` seconds (a window just started takes a moment to appear) and ends with 1 when
- * none was found. Once found it is set again for `holdS` seconds: a browser still loading the page drops the setting.
- * Sent encoded, so no quote in it meets the command line.
+ * Starts a browser on the page at `file`, one way. Each command is fixed text: the page comes in as AD_URL (its
+ * file:/// address) or AD_FILE (its path). Each starts the browser and ends at once: a browser run directly would be
+ * stopped with the command.
  */
-export function pinArgv(on: boolean, waitS = 15, holdS = 0): string[] {
-  const script = [
-    "Add-Type -Name W -Namespace AgentDimensions -MemberDefinition '",
-    '[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);',
-    'public delegate bool EW(IntPtr h, IntPtr p);',
-    '[DllImport("user32.dll")] public static extern bool EnumWindows(EW f, IntPtr p);',
-    '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);',
-    "[DllImport(\"user32.dll\")] public static extern bool IsWindowVisible(IntPtr h);'",
-    '$global:n = 0',
-    '$found = -1',
-    `for ($i = 0; $i -lt ${(waitS + holdS) * 2}; $i++) {`,
-    '  [void][AgentDimensions.W]::EnumWindows({ param($h, $p)',
-    '    if ([AgentDimensions.W]::IsWindowVisible($h)) {',
-    '      $s = New-Object System.Text.StringBuilder 256',
-    '      [void][AgentDimensions.W]::GetWindowText($h, $s, 256)',
-    // The page's own title: "Agent Dimensions", with a count in front while agents wait.
-    `      if ($s.ToString() -match '^(\\(\\d+\\) )?Agent Dimensions$') { [void][AgentDimensions.W]::SetWindowPos($h, [IntPtr](${on ? -1 : -2}), 0, 0, 0, 0, 0x13); $global:n++ }`,
-    '    }',
-    '    $true }, [IntPtr]::Zero)',
-    '  if ($global:n -gt 0 -and $found -lt 0) { $found = $i }',
-    `  if ($found -ge 0 -and $i - $found -ge ${holdS * 2}) { break }`,
-    `  if ($found -lt 0 -and $i -ge ${waitS * 2}) { break }`,
-    '  Start-Sleep -Milliseconds 500',
-    '}',
-    'if ($global:n -eq 0) { exit 1 }',
-  ].join('\n')
-  return ['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand', base64Utf16(script)]
+export function launch($: EngineInterface, how: How, file: string) {
+  const init = { env: { AD_URL: fileUrl(file), AD_FILE: file }, timeoutMs: 15_000 }
+  switch (how) {
+    case 'edge': return $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', 'Start-Process msedge -ArgumentList ("--app=" + $env:AD_URL)'], init)
+    case 'chrome': return $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', 'Start-Process chrome -ArgumentList ("--app=" + $env:AD_URL)'], init)
+    case 'browser': return $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', 'Invoke-Item -LiteralPath $env:AD_FILE'], init)
+    case 'mac-chrome': return $.process.run(['sh', '-c', 'open -na "Google Chrome" --args "--app=$AD_URL"'], init)
+    case 'mac-edge': return $.process.run(['sh', '-c', 'open -na "Microsoft Edge" --args "--app=$AD_URL"'], init)
+    case 'mac-browser': return $.process.run(['sh', '-c', 'open "$AD_FILE"'], init)
+    case 'linux-app': return $.process.run(['sh', '-c', 'if command -v google-chrome >/dev/null 2>&1; then nohup google-chrome "--app=$AD_URL" >/dev/null 2>&1 & exit 0; fi; if command -v google-chrome-stable >/dev/null 2>&1; then nohup google-chrome-stable "--app=$AD_URL" >/dev/null 2>&1 & exit 0; fi; if command -v chromium >/dev/null 2>&1; then nohup chromium "--app=$AD_URL" >/dev/null 2>&1 & exit 0; fi; if command -v chromium-browser >/dev/null 2>&1; then nohup chromium-browser "--app=$AD_URL" >/dev/null 2>&1 & exit 0; fi; if command -v microsoft-edge >/dev/null 2>&1; then nohup microsoft-edge "--app=$AD_URL" >/dev/null 2>&1 & exit 0; fi; exit 1'], init)
+    case 'linux-browser': return $.process.run(['sh', '-c', 'command -v xdg-open >/dev/null 2>&1 || exit 1; nohup xdg-open "$AD_FILE" >/dev/null 2>&1 &'], init)
+  }
 }
 
-/** Text as PowerShell's -EncodedCommand takes it: UTF-16LE, in base64. */
-export function base64Utf16(text: string): string {
-  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-  const bytes: number[] = []
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i)
-    bytes.push(c & 255, c >> 8)
-  }
-  let out = ''
-  for (let i = 0; i < bytes.length; i += 3) {
-    const [a, b, c] = [bytes[i] ?? 0, bytes[i + 1], bytes[i + 2]]
-    out += A.charAt(a >> 2) + A.charAt(((a & 3) << 4) | ((b ?? 0) >> 4))
-    out += b === undefined ? '=' : A.charAt(((b & 15) << 2) | ((c ?? 0) >> 6))
-    out += c === undefined ? '=' : A.charAt(c & 63)
-  }
-  return out
+/**
+ * Windows: keeps the window on top of others (`on`), or lets it go behind them again. It looks for the window by its
+ * title, "Agent Dimensions" with a count in front while agents wait, for up to `waitS` seconds (a window just started
+ * takes a moment to appear), and ends with 1 when none was found. Once found it is set again for `holdS` seconds: a
+ * browser still loading the page drops the setting. The command is fixed text: AD_PIN (-1 on top, -2 not) and the
+ * half-second counts AD_WAIT and AD_HOLD come in from the environment.
+ */
+export function pin($: EngineInterface, on: boolean, waitS: number, holdS: number) {
+  return $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', `Add-Type -Name W -Namespace AgentDimensions -MemberDefinition '
+[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr w, IntPtr a, int x, int y, int cx, int cy, uint f);
+public delegate bool EW(IntPtr w, IntPtr p);
+[DllImport("user32.dll")] public static extern bool EnumWindows(EW f, IntPtr p);
+[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr w, System.Text.StringBuilder s, int n);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr w);'
+$global:n = 0
+$global:to = [IntPtr][int]$env:AD_PIN
+$wait = [int]$env:AD_WAIT
+$hold = [int]$env:AD_HOLD
+$found = -1
+for ($i = 0; $i -lt $wait + $hold; $i++) {
+  [void][AgentDimensions.W]::EnumWindows({ param($w, $p)
+    if ([AgentDimensions.W]::IsWindowVisible($w)) {
+      $s = New-Object System.Text.StringBuilder 256
+      [void][AgentDimensions.W]::GetWindowText($w, $s, 256)
+      if ($s.ToString() -match '^(\\(\\d+\\) )?Agent Dimensions$') { [void][AgentDimensions.W]::SetWindowPos($w, $global:to, 0, 0, 0, 0, 0x13); $global:n++ }
+    }
+    $true }, [IntPtr]::Zero)
+  if ($global:n -gt 0 -and $found -lt 0) { $found = $i }
+  if ($found -ge 0 -and $i - $found -ge $hold) { break }
+  if ($found -lt 0 -and $i -ge $wait) { break }
+  Start-Sleep -Milliseconds 500
+}
+if ($global:n -eq 0) { exit 1 }`], { env: { AD_PIN: on ? '-1' : '-2', AD_WAIT: String(waitS * 2), AD_HOLD: String(holdS * 2) }, timeoutMs: (waitS + holdS + 15) * 1000 })
 }

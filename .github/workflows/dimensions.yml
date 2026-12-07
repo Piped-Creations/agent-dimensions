@@ -4,7 +4,7 @@ name: Dimension check
 
 on:
   pull_request_target:
-    paths: ['dimensions/**']
+    paths: ['plugin/dimensions/**']
 
 permissions:
   contents: read
@@ -39,9 +39,9 @@ jobs:
       - name: Check the folder by the mod's own rules
         run: |
           mkdir "$RUNNER_TEMP/pr"
-          if git cat-file -e "refs/pr/head:dimensions/${{ steps.scope.outputs.name }}" 2>/dev/null; then
-            git archive refs/pr/head "dimensions/${{ steps.scope.outputs.name }}" | tar -x -C "$RUNNER_TEMP/pr"
-            node tools/check.mjs "$RUNNER_TEMP/pr/dimensions/${{ steps.scope.outputs.name }}"
+          if git cat-file -e "refs/pr/head:plugin/dimensions/${{ steps.scope.outputs.name }}" 2>/dev/null; then
+            git archive refs/pr/head "plugin/dimensions/${{ steps.scope.outputs.name }}" | tar -x -C "$RUNNER_TEMP/pr"
+            node plugin/tools/check.mjs "$RUNNER_TEMP/pr/plugin/dimensions/${{ steps.scope.outputs.name }}"
           else
-            echo "The pull request removes dimensions/${{ steps.scope.outputs.name }}."
+            echo "The pull request removes plugin/dimensions/${{ steps.scope.outputs.name }}."
           fi

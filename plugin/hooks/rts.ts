@@ -29,9 +29,9 @@ export const RING: Record<Activity, string> = {
 }
 
 export const hash = (s: string) => {
-  let h = 2166136261
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
-  return h >>> 0
+  let acc = 2166136261
+  for (let i = 0; i < s.length; i++) acc = Math.imul(acc ^ s.charCodeAt(i), 16777619)
+  return acc >>> 0
 }
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 export const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
@@ -193,15 +193,15 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
 
   // Who is doing what, and where.
   const units: Unit[] = []
-  houses.forEach(h => {
-    const color = sprite.colors[hash(h.id) % sprite.colors.length]!
-    const mainKey = `${h.id}:main`
-    for (const v of h.villagers) {
+  houses.forEach(item => {
+    const color = sprite.colors[hash(item.id) % sprite.colors.length]!
+    const mainKey = `${item.id}:main`
+    for (const v of item.villagers) {
       const main = v.id === 'main'
       units.push({
-        key: `${h.id}:${v.id}`, house: h, v, color, main,
+        key: `${item.id}:${v.id}`, house: item, v, color, main,
         act: ACTIVITY_OF[v.place ?? 'home'],
-        label: cut(main ? h.name : v.label || v.type || 'agent', main ? 16 : 13),
+        label: cut(main ? item.name : v.label || v.type || 'agent', main ? 16 : 13),
         leader: main ? undefined : mainKey,
       })
     }
@@ -335,10 +335,10 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
     if (stroll) {
       // Two stops near its spot, then home: walk, stand, walk, stand, walk, stand.
       const zn = theme.zones.idle
-      const h = hash(u.key)
+      const code = hash(u.key)
       const stop = (j: number) => {
-        const a = ((h >> (j * 7)) % 360) * (Math.PI / 180)
-        const r = 0.4 + ((h >> (j * 4)) % 35) / 100
+        const a = ((code >> (j * 7)) % 360) * (Math.PI / 180)
+        const r = 0.4 + ((code >> (j * 4)) % 35) / 100
         return { x: r1(Math.cos(a) * zn.rx * r), y: r1(Math.sin(a) * zn.ry * r) }
       }
       const [p1, p2] = [stop(0), stop(1)]
@@ -346,13 +346,13 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
       // Face each stretch's way: right unless it heads left, and keep facing while standing.
       const face = (from: number, to: number) => `scaleX(${to < from ? -1 : 1})`
       const [f1, f2, f3] = [face(0, p1.x), face(p1.x, p2.x), face(p2.x, 0)]
-      strolls.push(`@keyframes t${h.toString(36)}{0%,35.9%{transform:${f1}}36%,73.9%{transform:${f2}}74%,100%{transform:${f3}}}`)
-      const name = `w${h.toString(36)}`
-      const delay = -r1(((now / 1000) + (h % STROLL_S)) % STROLL_S)
+      strolls.push(`@keyframes t${code.toString(36)}{0%,35.9%{transform:${f1}}36%,73.9%{transform:${f2}}74%,100%{transform:${f3}}}`)
+      const name = `w${code.toString(36)}`
+      const delay = -r1(((now / 1000) + (code % STROLL_S)) % STROLL_S)
       strolls.push(`@keyframes ${name}{0%,100%{transform:translate(0,0)}18%,36%{transform:${at(p1)}}56%,74%{transform:${at(p2)}}92%{transform:translate(0,0)}}`)
       wander = `w${name}`
       strolls.push(`.${wander}{animation:${name} ${STROLL_S}s linear infinite ${delay}s;--legA:strideA ${STROLL_S}s linear infinite ${delay}s;--legB:strideB ${STROLL_S}s linear infinite ${delay}s}`)
-      const tk = `t${h.toString(36)}`
+      const tk = `t${code.toString(36)}`
       strolls.push(`.f${tk}{animation:${tk} ${STROLL_S}s step-end infinite ${delay}s}`)
       turn = `f${tk}`
     }
@@ -405,11 +405,11 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
     const barKind = busy && !walking ? u.act : walking ? 'walk' : 'rest'
     const barId = `b${mk}${barKind}`
     if (!stroll && !lite && !pieces.has(barId)) {
-      const h = r1(3.2 * s)
+      const barH = r1(3.2 * s)
       const fill = busy && !walking
-        ? `<svg width="${r1(barW)}" height="${h}"><rect width="${r1(barW * 0.6)}" height="${h}" rx="${r1(1.6 * s)}" fill="${ring}" class="bar"/></svg>`
-        : `<rect width="${r1(barW)}" height="${h}" rx="${r1(1.6 * s)}" fill="${walking ? '#ffffff' : '#9aa4b0'}" fill-opacity=".7"/>`
-      pieces.set(barId, `<g id="${barId}" transform="translate(${r1(-barW / 2)} ${r1(top)})"><rect width="${r1(barW)}" height="${h}" rx="${r1(1.6 * s)}" fill="#000" fill-opacity=".6"/>${fill}</g>`)
+        ? `<svg width="${r1(barW)}" height="${barH}"><rect width="${r1(barW * 0.6)}" height="${barH}" rx="${r1(1.6 * s)}" fill="${ring}" class="bar"/></svg>`
+        : `<rect width="${r1(barW)}" height="${barH}" rx="${r1(1.6 * s)}" fill="${walking ? '#ffffff' : '#9aa4b0'}" fill-opacity=".7"/>`
+      pieces.set(barId, `<g id="${barId}" transform="translate(${r1(-barW / 2)} ${r1(top)})"><rect width="${r1(barW)}" height="${barH}" rx="${r1(1.6 * s)}" fill="#000" fill-opacity=".6"/>${fill}</g>`)
     }
     const come = lite ? undefined : arrivals.get(u.key)
     const since = come ? `style="animation-delay:${-r1((now - come.t) / 1000)}s"` : ''
@@ -472,10 +472,10 @@ export function rtsOverlay(theme: RtsTheme, sprite: Sprite, houses: readonly Hou
   const hw = hud.length * fs * 0.62 + fs * 2
   if (showHud) out.push(`<g><rect x="${r1(fs * 0.6)}" y="${r1(fs * 0.6)}" width="${r1(hw)}" height="${r1(fs * 2)}" rx="${r1(fs * 0.5)}" fill="#0b0f18" fill-opacity=".72" stroke="#ffffff" stroke-opacity=".25"/><text x="${r1(fs * 1.6)}" y="${r1(fs * 1.95)}" class="hud" style="white-space:pre">${esc(hud)}</text></g>`)
   // The roster: each session's team color and what each of its agents is doing where.
-  const roster = (withCards ? houses : []).map(h => ({ // without cards (the pane draws them), only the key
-    name: h.name,
-    color: sprite.colors[hash(h.id) % sprite.colors.length]!,
-    agents: h.villagers.map(v => {
+  const roster = (withCards ? houses : []).map(house => ({ // without cards (the pane draws them), only the key
+    name: house.name,
+    color: sprite.colors[hash(house.id) % sprite.colors.length]!,
+    agents: house.villagers.map(v => {
       const act = ACTIVITY_OF[v.place ?? 'home']
       return { label: v.id === 'main' ? 'Claude' : v.label || v.type || 'agent', where: v.waiting ? 'you!' : theme.zones[act].name, ring: v.waiting ? '#ffb020' : RING[act], waiting: !!v.waiting }
     }),

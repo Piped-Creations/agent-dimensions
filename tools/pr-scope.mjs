@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs'
 
 const lines = readFileSync(0, 'utf8').split('\n').filter(Boolean)
 const paths = lines.flatMap(l => l.split('\t').slice(1))
-const outside = paths.filter(p => !/^dimensions\/[^/]+\/./.test(p))
-const folders = [...new Set(paths.filter(p => !outside.includes(p)).map(p => p.split('/')[1]))]
+const outside = paths.filter(p => !/^plugin\/dimensions\/[^/]+\/./.test(p))
+const folders = [...new Set(paths.filter(p => !outside.includes(p)).map(p => p.split('/')[2]))]
 const plain = s => s.replace(/[^\x20-\x7e]/g, '?')
 
 if (!paths.length) {
@@ -13,7 +13,7 @@ if (!paths.length) {
   process.exit(1)
 }
 if (outside.length) {
-  console.log(`This pull request changes files outside dimensions/<name>/, so it needs a maintainer's full review:\n${outside.slice(0, 50).map(p => `  ${plain(p)}`).join('\n')}`)
+  console.log(`This pull request changes files outside plugin/dimensions/<name>/, so it needs a maintainer's full review:\n${outside.slice(0, 50).map(p => `  ${plain(p)}`).join('\n')}`)
   process.exit(1)
 }
 if (folders.length > 1) {

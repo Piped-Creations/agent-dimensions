@@ -14,8 +14,8 @@ In plain terms:
 - **We may sell it.** Piped Creations may include your contribution in its paid products, such as Piped. The repository's license doesn't let anyone else sell the mod or anything made for it.
 - **No warranty from you.** You give your contribution as is, without any warranty, unless you agree otherwise in writing.
 
-A new dimension: change only its own folder in `dimensions/`. See [dimensions/README.md](dimensions/README.md).
+A new dimension: change only its own folder in `plugin/dimensions/`. See [plugin/dimensions/README.md](plugin/dimensions/README.md).
 
-A change to the map or card drawing (`hooks/rts.ts`, `sheet.ts`, `stats.ts`, `rts-themes.ts`) or to `viewer/`: run `node tools/build-viewer.mjs` and include `viewer/engine.js`. It is what the window (`/portal window`) draws with, and a check fails while it is out of date.
+A change to the map or card drawing (`plugin/hooks/rts.ts`, `sheet.ts`, `stats.ts`, `rts-themes.ts`) or to `plugin/viewer/`: run `node tools/build-viewer.mjs` and include `plugin/viewer/engine.js`. It is what the window (`/portal window`) draws with, and a check fails while it is out of date.
 
 These terms apply to contributions in place of the repository's license.

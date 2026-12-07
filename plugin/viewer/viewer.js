@@ -14,7 +14,7 @@
   const TEST = /[?&]test\b/.test(location.search) // the screenshots: no resizing, no reload, and a size of their own
   const fixed = TEST && /[?&]size=(\d+)x(\d+)/.exec(location.search)
   if (fixed) $('app').style.cssText = `width:${fixed[1]}px;height:${fixed[2]}px`
-  const view = () => (fixed ? { w: Number(fixed[1]), h: Number(fixed[2]) } : { w: innerWidth, h: innerHeight })
+  const view = () => (fixed ? { w: Number(fixed[1]), height: Number(fixed[2]) } : { w: innerWidth, height: innerHeight })
   const STALE_MS = 30000
   const TICK_MS = 2000
   const ARTIFACT = /^https:\/\/claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9_-]+$/
@@ -144,11 +144,11 @@
   // Who is here.
   // -------------------------------------------------------------------------
   const houses = () => (state && !state.off ? state.houses : [])
-  const waits = h => h.villagers.some(v => v.waiting)
-  const busy = h => h.villagers.some(v => v.mode !== 'idle')
+  const waits = house => house.villagers.some(v => v.waiting)
+  const busy = house => house.villagers.some(v => v.mode !== 'idle')
   // Nobody waits in a map that has stopped: its count would be old news.
-  const waiting = () => (stale() ? 0 : 1) * houses().reduce((n, h) => n + h.villagers.filter(v => v.waiting).length, 0)
-  const colorOf = (t, h) => (t ? t.sprite.colors[E.hash(h.id) % t.sprite.colors.length] : '#9aa4b0')
+  const waiting = () => (stale() ? 0 : 1) * houses().reduce((n, house) => n + house.villagers.filter(v => v.waiting).length, 0)
+  const colorOf = (t, house) => (t ? t.sprite.colors[E.hash(house.id) % t.sprite.colors.length] : '#9aa4b0')
   const stale = () => !state || (!state.off && Date.now() - state.at > STALE_MS)
   const ago = ms => E.span(Math.max(0, ms))
 
@@ -168,10 +168,10 @@
     if (layout !== 'auto') return layout
     const v = view()
     if (v.w >= 1200) return 'side'
-    if (v.h >= 900 && v.h > v.w) return 'under'
-    return v.h > v.w ? 'dunder' : 'dside'
+    if (v.height >= 900 && v.height > v.w) return 'under'
+    return v.height > v.w ? 'dunder' : 'dside'
   }
-  const isMini = () => small || view().w < 360 || view().h < 230
+  const isMini = () => small || view().w < 360 || view().height < 230
   const isOver = () => view().w < 1100
 
   /** What a map this wide shows: the smaller it is, the less is on it. */
@@ -188,10 +188,10 @@
     }
   }
 
-  function paint(root, engine, w, h, mini) {
+  function paint(root, engine, w, height, mini) {
     const t = theme()
     if (!t || !state) return false
-    const width = Math.max(120, Math.floor(Math.min(w, h * ratio)))
+    const width = Math.max(120, Math.floor(Math.min(w, height * ratio)))
     const r = engine.rtsOverlay(t, t.sprite, houses(), width, options(t, width, mini))
     root.innerHTML = `<style>svg{display:block;width:100%;height:100%}[data-u]{cursor:pointer}</style>${r.svg}`
     return true
@@ -214,8 +214,8 @@
   mapHost.addEventListener('pointerdown', e => {
     const hit = e.composedPath().find(n => n.dataset && n.dataset.u)
     if (hit) {
-      const h = houses().find(x => hit.dataset.u.startsWith(`${x.id}:`))
-      if (h) return choose(h.id)
+      const house = houses().find(x => hit.dataset.u.startsWith(`${x.id}:`))
+      if (house) return choose(house.id)
     }
     if (open && isOver()) shut()
   })
@@ -227,20 +227,20 @@
     const t = theme()
     const list = [...houses()].sort((a, b) => Number(waits(b)) - Number(waits(a)))
     const n = waiting()
-    const crew = list.reduce((k, h) => k + h.villagers.filter(v => v.mode !== 'idle').length, 0)
+    const crew = list.reduce((k, house) => k + house.villagers.filter(v => v.mode !== 'idle').length, 0)
     $('counts').textContent = view().w < 600 ? `${list.length} · ${crew} busy` : `${list.length} ${list.length === 1 ? 'session' : 'sessions'} · ${crew} busy${n ? ` · ${n} waiting` : ''}`
     $('counts').title = 'Sessions, and agents at work'
     $('pipbtn').textContent = view().w < 600 ? 'Mini' : 'Mini map'
     const box = $('chips')
     box.textContent = ''
-    for (const h of list) {
-      const w = waits(h)
-      const b = el('button', `chip${w ? ' wait' : busy(h) ? ' busy' : ''}${h.id === selected && open ? ' on' : ''}`)
-      b.title = `${h.name}: ${w ? 'needs you' : busy(h) ? 'at work' : 'resting'}`
+    for (const house of list) {
+      const w = waits(house)
+      const b = el('button', `chip${w ? ' wait' : busy(house) ? ' busy' : ''}${house.id === selected && open ? ' on' : ''}`)
+      b.title = `${house.name}: ${w ? 'needs you' : busy(house) ? 'at work' : 'resting'}`
       const dot = el('i')
-      dot.style.background = colorOf(t, h)
-      b.append(dot, el('b', '', h.name), el('s', '', w ? '!' : busy(h) ? '●' : 'z'))
-      b.addEventListener('pointerdown', () => choose(h.id))
+      dot.style.background = colorOf(t, house)
+      b.append(dot, el('b', '', house.name), el('s', '', w ? '!' : busy(house) ? '●' : 'z'))
+      b.addEventListener('pointerdown', () => choose(house.id))
       box.append(b)
     }
     const bar = $('minibar')
@@ -296,24 +296,24 @@
     d.style.setProperty('--deckw', `${w + 16}px`)
     const list = [...houses()].sort((a, b) => Number(waits(b)) - Number(waits(a)))
     const keep = []
-    for (const h of list) {
-      let c = cards.get(h.id)
+    for (const house of list) {
+      let c = cards.get(house.id)
       if (!c) {
         c = el('div', 'card')
         c.attachShadow({ mode: 'open' })
-        c.addEventListener('pointerdown', () => choose(h.id))
-        cards.set(h.id, c)
+        c.addEventListener('pointerdown', () => choose(house.id))
+        cards.set(house.id, c)
       }
-      const st = h.stats
+      const st = house.stats
       const s = E.sheetSvg({
-        home: h, color: colorOf(t, h), sprite: t.sprite, rts: t, now, width: w, helperWidth: Math.round(w / 2), basic: sz === 'basic', medium: sz === 'medium', withPortrait: true, compacting: false,
-        levelUp: !!(st && st.levelUpAt && now - st.levelUpAt < 90000), badge: h.newBadge && now - h.newBadge.at < 300000 ? h.newBadge.id : undefined, newMs: 600000,
+        home: house, color: colorOf(t, house), sprite: t.sprite, rts: t, now, width: w, helperWidth: Math.round(w / 2), basic: sz === 'basic', medium: sz === 'medium', withPortrait: true, compacting: false,
+        levelUp: !!(st && st.levelUpAt && now - st.levelUpAt < 90000), badge: house.newBadge && now - house.newBadge.at < 300000 ? house.newBadge.id : undefined, newMs: 600000,
       })
       c.shadowRoot.innerHTML = `<style>svg{display:block}</style>${s.svg}`
-      c.className = `card${waits(h) ? ' wait' : ''}${h.id === selected && open ? ' on' : ''}`
+      c.className = `card${waits(house) ? ' wait' : ''}${house.id === selected && open ? ' on' : ''}`
       keep.push(c)
     }
-    for (const id of [...cards.keys()]) if (!list.some(h => h.id === id)) cards.delete(id)
+    for (const id of [...cards.keys()]) if (!list.some(house => house.id === id)) cards.delete(id)
     d.replaceChildren(...keep)
     if (l === 'dunder') document.body.style.setProperty('--deckh', `${d.offsetHeight}px`)
   }
@@ -321,38 +321,38 @@
   function panel() {
     const p = $('panel')
     const t = theme()
-    const h = houses().find(x => x.id === selected)
-    if (selected && !h) selected = undefined
-    if (!h && tab !== 'feed') open = false
+    const house = houses().find(x => x.id === selected)
+    if (selected && !house) selected = undefined
+    if (!house && tab !== 'feed') open = false
     p.hidden = !open
     if (!open) return
     const now = Date.now()
     for (const b of $('tabs').children) {
       b.className = b.dataset.tab === tab ? 'on' : ''
     }
-    $('tabs').hidden = !h
+    $('tabs').hidden = !house
     p.classList.toggle('tall', tab !== 'now')
     // Over a small map it sits away from the session it is about.
-    const main = h && h.villagers.find(v => v.id === 'main')
+    const main = house && house.villagers.find(v => v.id === 'main')
     const zone = t && main && t.zones[E.ACTIVITY_OF[main.place || 'home']]
     p.classList.toggle('top', tab === 'now' && !!zone && zone.y >= E.MAP_H / 2)
-    $('hue').style.background = h ? colorOf(t, h) : '#c9a85a'
-    $('hue').hidden = !h
-    $('who').textContent = h ? h.name : 'Feed'
-    const st = h && h.stats
-    $('sub').textContent = h ? [st && st.xp ? `Lv ${E.levelOf(st.xp)}` : '', st ? E.modelName(st.model) || '' : '', h.journal ? h.journal.branch : ''].filter(Boolean).join(' · ') : ''
+    $('hue').style.background = house ? colorOf(t, house) : '#c9a85a'
+    $('hue').hidden = !house
+    $('who').textContent = house ? house.name : 'Feed'
+    const st = house && house.stats
+    $('sub').textContent = house ? [st && st.xp ? `Lv ${E.levelOf(st.xp)}` : '', st ? E.modelName(st.model) || '' : '', house.journal ? house.journal.branch : ''].filter(Boolean).join(' · ') : ''
     const body = $('body')
-    if (tab === 'sheet' && h && t) {
+    if (tab === 'sheet' && house && t) {
       const s = E.sheetSvg({
-        home: h, color: colorOf(t, h), sprite: t.sprite, rts: t, now, width: 306, helperWidth: 150, basic: false, withPortrait: true, compacting: false,
-        levelUp: !!(st && st.levelUpAt && now - st.levelUpAt < 90000), badge: h.newBadge && now - h.newBadge.at < 300000 ? h.newBadge.id : undefined, newMs: 600000,
+        home: house, color: colorOf(t, house), sprite: t.sprite, rts: t, now, width: 306, helperWidth: 150, basic: false, withPortrait: true, compacting: false,
+        levelUp: !!(st && st.levelUpAt && now - st.levelUpAt < 90000), badge: house.newBadge && now - house.newBadge.at < 300000 ? house.newBadge.id : undefined, newMs: 600000,
       })
       sheetRoot.shadowRoot.innerHTML = `<style>svg{display:block}</style>${s.svg}`
       body.replaceChildren(sheetRoot)
       return
     }
     const rows = []
-    if (tab === 'feed' || !h) {
+    if (tab === 'feed' || !house) {
       if (!feed.length) rows.push(el('div', 'empty', 'Nothing has happened yet.'))
       for (const f of feed) {
         const r = el('div', 'row')
@@ -364,7 +364,7 @@
         rows.push(r)
       }
     } else {
-      for (const v of h.villagers) {
+      for (const v of house.villagers) {
         const at = t ? E.spot(t, v) : { dot: '#9aa4b0', text: '' }
         const r = el('div', `row${v.waiting ? ' wait' : ''}`)
         const dot = el('i')
@@ -373,11 +373,11 @@
         r.append(dot, el('b', '', v.id === 'main' ? 'Claude' : v.label || v.type || 'agent'), el('span', '', v.waiting ? 'needs you' : [at.text, said].filter(Boolean).join('  ')), el('em', '', v.since ? ago(now - v.since) : ''))
         rows.push(r)
       }
-      if (h.boss) rows.push(el('div', 'line', `Boss: ${t ? t.boss.name : ''}  ${h.boss.cmd}  ×${h.boss.fails}`))
-      const q = h.quests || []
-      const bits = [q.length ? `Quests ${q.filter(x => x.status === 'completed').length}/${q.length}` : '', (h.loot || []).length ? `Loot ${h.loot.length}` : '', h.journal ? `${h.journal.changed} not committed` : ''].filter(Boolean)
+      if (house.boss) rows.push(el('div', 'line', `Boss: ${t ? t.boss.name : ''}  ${house.boss.cmd}  ×${house.boss.fails}`))
+      const q = house.quests || []
+      const bits = [q.length ? `Quests ${q.filter(x => x.status === 'completed').length}/${q.length}` : '', (house.loot || []).length ? `Loot ${house.loot.length}` : '', house.journal ? `${house.journal.changed} not committed` : ''].filter(Boolean)
       if (bits.length) rows.push(el('div', 'line', bits.join(' · ')))
-      for (const a of (h.artifacts || []).slice(0, 3)) {
+      for (const a of (house.artifacts || []).slice(0, 3)) {
         if (!ARTIFACT.test(a.url)) continue
         const line = el('div', 'line', 'Published: ')
         const link = el('a', '', a.title)
@@ -434,8 +434,8 @@
   // -------------------------------------------------------------------------
   // The feed: what the reports say happened lately, then what changes from one state to the next.
   // -------------------------------------------------------------------------
-  function say(h, text, at) {
-    feed.unshift({ at: at || Date.now(), text, id: h.id })
+  function say(house, text, at) {
+    feed.unshift({ at: at || Date.now(), text, id: house.id })
     if (feed.length > 100) feed.length = 100
   }
   const badgeName = id => (E.BADGES[id] ? E.BADGES[id].name : id)
@@ -443,48 +443,48 @@
   function seed(s) {
     feed = []
     const day = Date.now() - 86400000
-    for (const h of s.houses) {
-      for (const l of h.loot || []) if (l.at > day) say(h, `${h.name} got loot: ${l.icon} ${l.name}`, l.at)
-      for (const a of h.artifacts || []) if (a.at > day) say(h, `${h.name} published ${a.title}`, a.at)
-      if (h.boss && h.boss.since > day) say(h, `A boss stands before ${h.name}: ${h.boss.cmd}`, h.boss.since)
-      if (h.stats && h.stats.levelUpAt > day) say(h, `${h.name} reached Lv ${E.levelOf(h.stats.xp || 0)}`, h.stats.levelUpAt)
-      if (h.newBadge && h.newBadge.at > day) say(h, `${h.name} earned ${badgeName(h.newBadge.id)}`, h.newBadge.at)
-      for (const v of h.villagers) if (v.id !== 'main' && v.since > day) say(h, `${v.label || v.type || 'A helper'} joined ${h.name}`, v.since)
+    for (const house of s.houses) {
+      for (const l of house.loot || []) if (l.at > day) say(house, `${house.name} got loot: ${l.icon} ${l.name}`, l.at)
+      for (const a of house.artifacts || []) if (a.at > day) say(house, `${house.name} published ${a.title}`, a.at)
+      if (house.boss && house.boss.since > day) say(house, `A boss stands before ${house.name}: ${house.boss.cmd}`, house.boss.since)
+      if (house.stats && house.stats.levelUpAt > day) say(house, `${house.name} reached Lv ${E.levelOf(house.stats.xp || 0)}`, house.stats.levelUpAt)
+      if (house.newBadge && house.newBadge.at > day) say(house, `${house.name} earned ${badgeName(house.newBadge.id)}`, house.newBadge.at)
+      for (const v of house.villagers) if (v.id !== 'main' && v.since > day) say(house, `${v.label || v.type || 'A helper'} joined ${house.name}`, v.since)
     }
     feed.sort((a, b) => b.at - a.at)
   }
 
   function events(a, b) {
     const n0 = feed.length && feed[0]
-    const old = new Map(a.houses.map(h => [h.id, h]))
-    for (const h of b.houses) {
-      const was = old.get(h.id)
-      old.delete(h.id)
+    const old = new Map(a.houses.map(house => [house.id, house]))
+    for (const house of b.houses) {
+      const was = old.get(house.id)
+      old.delete(house.id)
       if (!was) {
-        say(h, `${h.name} arrived`)
+        say(house, `${house.name} arrived`)
         continue
       }
       const crew = new Map(was.villagers.map(v => [v.id, v]))
-      for (const v of h.villagers) {
+      for (const v of house.villagers) {
         const w = crew.get(v.id)
         crew.delete(v.id)
-        const name = v.id === 'main' ? h.name : `${v.label || v.type || 'A helper'} (${h.name})`
-        if (!w && v.id !== 'main') say(h, `${v.label || v.type || 'A helper'} joined ${h.name}`)
-        if (v.waiting && !(w && w.waiting)) say(h, `${name} needs you`)
-        if (w && w.waiting && !v.waiting) say(h, `${name} was answered`)
+        const name = v.id === 'main' ? house.name : `${v.label || v.type || 'A helper'} (${house.name})`
+        if (!w && v.id !== 'main') say(house, `${v.label || v.type || 'A helper'} joined ${house.name}`)
+        if (v.waiting && !(w && w.waiting)) say(house, `${name} needs you`)
+        if (w && w.waiting && !v.waiting) say(house, `${name} was answered`)
       }
-      for (const v of crew.values()) if (v.id !== 'main') say(h, `${v.label || v.type || 'A helper'} left ${h.name}`)
-      if (h.boss && !was.boss) say(h, `A boss stands before ${h.name}: ${h.boss.cmd}`)
-      else if (h.boss && was.boss && h.boss.fails > was.boss.fails) say(h, `${h.name}'s boss grew: ×${h.boss.fails}`)
-      else if (!h.boss && was.boss) say(h, `${h.name} defeated its boss`)
-      const loot = h.loot && h.loot[0]
-      if (loot && loot.at > ((was.loot && was.loot[0] && was.loot[0].at) || 0) && loot.icon !== '👹') say(h, `${h.name} got loot: ${loot.icon} ${loot.name}`)
-      if (h.stats && h.stats.levelUpAt && h.stats.levelUpAt !== (was.stats && was.stats.levelUpAt)) say(h, `${h.name} reached Lv ${E.levelOf(h.stats.xp || 0)}`)
-      if (h.newBadge && h.newBadge.id !== (was.newBadge && was.newBadge.id)) say(h, `${h.name} earned ${badgeName(h.newBadge.id)}`)
+      for (const v of crew.values()) if (v.id !== 'main') say(house, `${v.label || v.type || 'A helper'} left ${house.name}`)
+      if (house.boss && !was.boss) say(house, `A boss stands before ${house.name}: ${house.boss.cmd}`)
+      else if (house.boss && was.boss && house.boss.fails > was.boss.fails) say(house, `${house.name}'s boss grew: ×${house.boss.fails}`)
+      else if (!house.boss && was.boss) say(house, `${house.name} defeated its boss`)
+      const loot = house.loot && house.loot[0]
+      if (loot && loot.at > ((was.loot && was.loot[0] && was.loot[0].at) || 0) && loot.icon !== '👹') say(house, `${house.name} got loot: ${loot.icon} ${loot.name}`)
+      if (house.stats && house.stats.levelUpAt && house.stats.levelUpAt !== (was.stats && was.stats.levelUpAt)) say(house, `${house.name} reached Lv ${E.levelOf(house.stats.xp || 0)}`)
+      if (house.newBadge && house.newBadge.id !== (was.newBadge && was.newBadge.id)) say(house, `${house.name} earned ${badgeName(house.newBadge.id)}`)
       const seen = new Set((was.artifacts || []).map(x => x.url))
-      for (const x of h.artifacts || []) if (!seen.has(x.url)) say(h, `${h.name} published ${x.title}`)
+      for (const x of house.artifacts || []) if (!seen.has(x.url)) say(house, `${house.name} published ${x.title}`)
     }
-    for (const h of old.values()) say(h, `${h.name} left`)
+    for (const house of old.values()) say(house, `${house.name} left`)
     if (feed.length && feed[0] !== n0) ticker(feed[0].text)
   }
 
@@ -542,7 +542,7 @@
   function need() {
     const b = $('need')
     const asking = stale() ? [] : houses().filter(waits)
-    b.hidden = asking.length === 0 || (open && asking.some(h => h.id === selected))
+    b.hidden = asking.length === 0 || (open && asking.some(house => house.id === selected))
     if (b.hidden) return
     b.textContent = asking.length === 1 ? `${asking[0].name} needs you` : `${asking.length} sessions need you`
     b.dataset.id = asking[0].id

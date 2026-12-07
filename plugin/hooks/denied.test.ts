@@ -75,14 +75,13 @@ for (const os of ['Windows_NT', undefined]) {
     const ran: string[] = []
     on('process.run', (_, e) => {
       const command = JSON.stringify(e)
-      if (/Remove-Item|"rm"/.test(command)) ran.push(command)
+      // The command is fixed text: the files come in as AD_FILES, a line each.
+      if (/Remove-Item|rm -f/.test(command)) ran.push(String((e as { init?: { env?: { AD_FILES?: string } } }).init?.env?.AD_FILES))
       return { value: { exitCode: 0, stdout: '', stderr: '' } } as never
     })
     await $.session.start({ cwd: '/demo', source: 'startup' } as never)
     for (let i = 0; i < 200 && ran.length === 0; i++) await Promise.resolve()
     expect(ran).toHaveLength(1)
-    expect(ran[0]!.includes(id(2))).toBe(true)
-    for (const kept of [id(1), id(3), id(4), 'notes']) expect(ran[0]!.includes(kept)).toBe(false)
-    expect(ran[0]!.includes(os ? "o''neil/" : "o'neil/")).toBe(true)
+    expect(ran[0]!.split('\n')).toEqual([`/home/o'neil/.claude/village/${id(2)}.json`])
   })
 }

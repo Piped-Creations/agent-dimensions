@@ -135,7 +135,7 @@ Twelve of them. Click a picture to see it full size, cards and all.
 </tr>
 </table>
 
-**Make your own:** a dimension is a folder of pictures and settings, no code. Describe one and Claude makes it (`/agent-dimensions:make-dimension a moon base`), or draw it yourself; share it, or send it in a pull request. See [dimensions/README.md](dimensions/README.md).
+**Make your own:** a dimension is a folder of pictures and settings, no code. Describe one and Claude makes it (`/agent-dimensions:make-dimension a moon base`), or draw it yourself; share it, or send it in a pull request. See [plugin/dimensions/README.md](plugin/dimensions/README.md).
 
 ## Cards
 
@@ -273,19 +273,8 @@ Under the cards are three tabs, one open at a time: **⚙ Settings** (dimension,
 
 ## Privacy
 
-The mod collects no analytics. Its one network request: once a day it asks this project's site for the latest version (`https://agentdimensions.com/latest.json`), to tell you when there's an update. Nothing about you or your sessions is sent. Full policy: [agentdimensions.com/privacy](https://agentdimensions.com/privacy/). `/portal updates off`, or **⬆ Update check** in Settings, stops it.
+The mod collects no analytics. Its one network request: once a day it asks this project's site for the latest version (`https://agentdimensions.com/latest.json`), to tell you when there's an update. Nothing about you or your sessions is sent. Full policy: [agentdimensions.com/privacy](https://agentdimensions.com/privacy/). `/portal updates off`, or **⬆ Update check** in Settings, stops it. [What it does on your computer](plugin/README.md#what-it-does-on-your-computer) lists everything else it does.
 
-<details>
-<summary><b>What it does on your computer</b></summary>
-
-- **Reads** Claude Code's session files under `~/.claude/projects`, to find open sessions and count the tokens that give XP; a session's latest messages, for its bubbles and chat; and the start of a page you publish as an artifact, for its title.
-- **Runs** `git` (read-only: status, last commit) in the folder a session works in. On Windows it also runs PowerShell, to see which Claude sessions are open (from their command lines) and to play sounds. `/portal window` starts your browser on a page on your own computer. The page itself makes no requests: it can load only the local files below. (Your browser is its own program, and does what it always does when it starts.)
-- **Writes** one report per session to `~/.claude/village`, so the sessions on your computer can show each other: folder, agent names, what they're doing and the short lines in their bubbles, to-do items, stats, links to published artifacts, and Git state (branch, counts, last commit message). A report untouched for a week is deleted the next time a session starts. Settings and badges go in Claude Code's plugin storage. From `/portal window` until `/portal window off`, it also writes the window's files there: the page and the dimensions' art in `~/.claude/village/viewer`, and `window-state.js` and `window-dims.js` beside the reports, holding the same things the reports hold. One session rewrites the state when something changes, or every 10 seconds.
-- **Sends** a message to a session only when you send one from a card's chat, which uses tokens like any other prompt. A potion compacts the session only after you confirm.
-
-Claude Code itself talks to Anthropic as usual. The map and cards show folder names and branches, so check before you share a screenshot.
-
-</details>
 
 ## License
 

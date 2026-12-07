@@ -198,9 +198,9 @@ function bonfire(c: Canvas, x: number, busy: boolean, t: number) {
   // Flames: a column per x, flickering height, white at the root to red at the tip.
   const heights = busy ? [1, 3, 4, 5, 4, 3, 1] : [0, 1, 1, 2, 1, 1, 0]
   for (let i = 0; i < heights.length; i++) {
-    const h = heights[i]! + (busy ? (hash(`${t >> 1}:${i}`) % 3) - 1 : 0)
-    for (let k = 0; k < h; k++) {
-      const f = k / Math.max(1, h - 1)
+    const tall = heights[i]! + (busy ? (hash(`${t >> 1}:${i}`) % 3) - 1 : 0)
+    for (let k = 0; k < tall; k++) {
+      const f = k / Math.max(1, tall - 1)
       const col = busy
         ? f < 0.2 && i > 1 && i < 5
           ? B.flameWhite
@@ -330,7 +330,7 @@ function crab(c: Canvas, w: Walker, t: number) {
   }
 
   // The main agent wears a sun hat.
-  if (w.vid === 'main') paint(c, x - 2, y - 6, ['.hhh.', 'hrrrh'], { h: sleeping ? B.sleep : B.hat, r: sleeping ? B.sleepDark : B.hatBand })
+  if (w.vid === 'main') paint(c, x - 2, y - 6, ['.HHH.', 'HrrrH'], { H: sleeping ? B.sleep : B.hat, r: sleeping ? B.sleepDark : B.hatBand })
 
   if (!working) return
   // What it's up to, by place.
@@ -349,9 +349,9 @@ export function drawBeach(lay: Layout, walkers: ReadonlyMap<string, Walker>, t: 
 
   // Sandy paths to each spot and shell.
   for (const { door } of lay.buildings) box(c, door.x - 1, 11, 3, 1, B.sandShade)
-  for (const h of lay.homes.values()) {
-    box(c, h.home.lane, ROAD_TOP + 5, 1, Math.max(0, h.home.y - ROAD_TOP - 4), B.wetSand)
-    box(c, h.home.lane, h.home.y + 1, h.x + 7 - h.home.lane, 1, B.wetSand)
+  for (const lot of lay.homes.values()) {
+    box(c, lot.home.lane, ROAD_TOP + 5, 1, Math.max(0, lot.home.y - ROAD_TOP - 4), B.wetSand)
+    box(c, lot.home.lane, lot.home.y + 1, lot.x + 7 - lot.home.lane, 1, B.wetSand)
   }
 
   const crew = [...walkers.values()]
@@ -362,11 +362,11 @@ export function drawBeach(lay: Layout, walkers: ReadonlyMap<string, Walker>, t: 
     label(c, x + Math.floor((BW - name.length) / 2), 0, name, busy ? B.white : B.foam)
   }
 
-  for (const h of lay.homes.values()) {
-    for (let dx = 0; dx < 7; dx++) shade(c, h.x + dx, (h.top + 1) * 2 + 6)
-    shell(c, h.x, (h.top + 1) * 2, h.accent, h.lit)
-    label(c, h.x - 2, h.top, h.house.name.slice(0, SLOT - 1), h.lit ? B.text : B.textDim)
-    if (!h.lit) label(c, h.x + 7, h.top + 1, (t >> 3) % 2 === 0 ? 'z' : 'Z', B.textDim)
+  for (const lot of lay.homes.values()) {
+    for (let dx = 0; dx < 7; dx++) shade(c, lot.x + dx, (lot.top + 1) * 2 + 6)
+    shell(c, lot.x, (lot.top + 1) * 2, lot.accent, lot.lit)
+    label(c, lot.x - 2, lot.top, lot.house.name.slice(0, SLOT - 1), lot.lit ? B.text : B.textDim)
+    if (!lot.lit) label(c, lot.x + 7, lot.top + 1, (t >> 3) % 2 === 0 ? 'z' : 'Z', B.textDim)
   }
 
   for (const tr of lay.trees) palm(c, tr.x, tr.y, t)

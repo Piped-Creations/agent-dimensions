@@ -1,4 +1,4 @@
-// A page that shows a dimension folder: `node tools/preview.mjs <folder>`. Its map with the six areas marked, its
+// A page that shows a dimension folder: `node plugin/tools/preview.mjs <folder>`. Its map with the six areas marked, its
 // characters, props and boss in a team color, and what the mod would refuse. Only art that passes the mod's checks is
 // put on the page: a refused file is named, never drawn, so a folder from anyone is safe to look at.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -9,7 +9,7 @@ import { ACTS, ART, checkArt, checkMeta, checkWav, SOUNDS } from '../hooks/dimen
 
 const dir = resolve(process.argv[2] ?? '')
 if (!process.argv[2] || !existsSync(dir)) {
-  console.error('Usage: node tools/preview.mjs <dimension folder>')
+  console.error('Usage: node plugin/tools/preview.mjs <dimension folder>')
   process.exit(1)
 }
 const key = basename(dir)

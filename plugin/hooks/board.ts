@@ -34,16 +34,16 @@ type Agent = { name: string; color: string; busy: boolean; waiting: boolean; key
 export function drawBoard(theme: RtsTheme, cols: number, rows: number, houses: readonly House[], frame: number): Line[] {
   const colors = theme.sprite.colors
   const { icons } = theme
-  const teamOf = (h: House) => colors[hash(h.id) % colors.length]!
+  const teamOf = (house: House) => colors[hash(house.id) % colors.length]!
   const at = new Map<Activity, Agent[]>(ACTS.map(a => [a, []]))
   const waiting: string[] = []
-  for (const h of houses) {
-    for (const v of h.villagers) {
+  for (const house of houses) {
+    for (const v of house.villagers) {
       const act = ACTIVITY_OF[v.place ?? 'home']
-      const name = v.id === 'main' ? (houses.length > 1 ? h.name : 'Claude') : v.label || v.type || 'agent'
+      const name = v.id === 'main' ? (houses.length > 1 ? house.name : 'Claude') : v.label || v.type || 'agent'
       const fresh = v.say !== undefined && Date.now() - v.say.at < SAY_MS(v.say.big) * 2 ? v.say.text : undefined
-      at.get(act)!.push({ name, color: teamOf(h), busy: act !== 'idle', waiting: !!v.waiting, key: `${h.id}:${v.id}`, say: fresh })
-      if (v.waiting) waiting.push(v.id === 'main' ? h.name : `${h.name} › ${name}`)
+      at.get(act)!.push({ name, color: teamOf(house), busy: act !== 'idle', waiting: !!v.waiting, key: `${house.id}:${v.id}`, say: fresh })
+      if (v.waiting) waiting.push(v.id === 'main' ? house.name : `${house.name} › ${name}`)
     }
   }
 
@@ -94,13 +94,13 @@ export function drawBoard(theme: RtsTheme, cols: number, rows: number, houses: r
   // The sessions, in their team colors, each with its health, level and estimated cost.
   if (houses.length) {
     lines.push([])
-    for (const h of houses) {
-      const hp = sessionHp(h.stats)
-      const row: Seg[] = [{ t: ' ● ', c: teamOf(h) }, { t: pad(cut(h.name, 18), 19) }]
+    for (const house of houses) {
+      const hp = sessionHp(house.stats)
+      const row: Seg[] = [{ t: ' ● ', c: teamOf(house) }, { t: pad(cut(house.name, 18), 19) }]
       if (hp !== undefined) row.push({ t: '♥ ', c: hpColor(hp) }, { t: `${String(hp).padStart(3)}%  `, c: hpColor(hp), b: hp < LOW_HP })
-      if (h.stats?.xp) row.push({ t: `Lv ${levelOf(h.stats.xp)}`.padEnd(7), c: '#c9a85a' })
-      if (h.stats?.usd !== undefined) row.push({ t: `$${h.stats.usd.toFixed(2)}`, d: true })
-      if (h.boss) row.push({ t: `  ${theme.boss.icon} ${h.boss.cmd} ×${h.boss.fails}`, c: '#ff4d4d' })
+      if (house.stats?.xp) row.push({ t: `Lv ${levelOf(house.stats.xp)}`.padEnd(7), c: '#c9a85a' })
+      if (house.stats?.usd !== undefined) row.push({ t: `$${house.stats.usd.toFixed(2)}`, d: true })
+      if (house.boss) row.push({ t: `  ${theme.boss.icon} ${house.boss.cmd} ×${house.boss.fails}`, c: '#ff4d4d' })
       if (hp !== undefined && hp < LOW_HP) row.push({ t: '  low health: /compact', c: '#ff4d4d' })
       lines.push(row)
     }
