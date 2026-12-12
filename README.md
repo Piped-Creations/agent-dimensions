@@ -2,6 +2,8 @@
 
 <p align="center"><b><a href="https://agentdimensions.com">Website</a> · <a href="#install">Install</a> · <a href="#dimensions">Dimensions</a> · <a href="#cards">Cards</a> · <a href="#settings">Settings</a> · <a href="#privacy">Privacy</a></b></p>
 
+<p align="center"><a href="https://mods.aidojo.si/mods/Piped-Creations--agent-dimensions--agent-dimensions/"><img src="https://raw.githubusercontent.com/karanb192/awesome-claude-code-mods/main/badges/Piped-Creations--agent-dimensions--agent-dimensions-validates.svg" alt="validates"></a></p>
+
 <p align="center">A Claude Code mod that turns your sessions into an RTS-style map. Every session and its agents walk around as characters, heading to the area for what they're doing: reading code, editing files, running commands, web and MCP, or planning. Idle agents wander.</p>
 
 <table>
@@ -202,7 +204,7 @@ On the desktop map, an agent waiting on you gets an amber "!" over its head.
 
 `/portal window` opens the map in a window of its own, from the desktop app or a terminal. Put it on a second screen, or keep it small in a corner.
 
-- **It only shows.** Nothing in the window talks to Claude Code: no chat, no potions, no settings. It has no server and opens no port. The mod writes what the map shows to files on your computer, and the window reads them again every couple of seconds.
+- **It only shows.** Nothing in the window talks to Claude Code: no chat, no potions, no settings. It has no server and opens no port. The mod writes what the map shows to files on your computer, and the window reads them again every couple of seconds. The one exception, on Windows: its 📌 button keeps the window on top of others. It asks by changing the window's title, which a PowerShell the mod runs while the window is open reads once a second.
 - **Small first.** The map fills the window. Under it is one chip per session; click a chip or an agent to see what that session's agents are doing now, its full sheet, or the feed of what happened lately.
 - **Layouts.** Pick how the map and the cards share the window: the map alone, cards beside or under it, a drawer of cards that slides out from the side or the bottom, or cards alone. **Cards** sets how much each card shows: basic, medium or full. Auto picks for the window's size.
 - **One place.** Opening the window closes the map in Claude Code, to give it the room back. `/portal` brings it back there.

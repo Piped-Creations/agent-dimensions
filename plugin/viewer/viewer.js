@@ -162,17 +162,54 @@
   let layout = (TEST ? '' : pref('layout')) || 'auto'
   let drawerOpen = false // the drawer layouts: are the cards slid out
   let size = (TEST ? '' : pref('size')) || 'auto' // card detail: basic, medium or full, as on the desktop
-  // Where the cards go: Auto shows them beside a wide window, under a tall one, and leaves a small one to the map.
+  // The map sits at the top and the cards take what it leaves, so nothing is empty: beside it, the map is as tall as the
+  // window allows and the cards fill the width left over; under it, the map is as wide as the window and the cards fill
+  // the height left over, in rows, and scroll sideways once the rows are full. The map keeps room for one row (or
+  // column) of basic cards; Auto detail then picks the fullest cards that all fit in the room left.
+  const BAR = 32
+  const cardH = { basic: 74, medium: 167, full: 257 } // measured again once the cards are drawn
+  const cardW = (sz, l) => (sz === 'full' ? 300 : l === 'side' ? 260 : 250)
+  // The room kept for the cards: one of the size picked, or of basic ones under Auto. 17: the padding and the border.
+  function fit(l) {
+    const v = view()
+    const docked = open && !isOver() && !isVert() && l !== 'side' && l !== 'cards'
+    const W = v.w - (docked ? 330 : 0), H = v.height - BAR - panelH()
+    const sz = size === 'auto' ? 'basic' : size
+    if (l === 'side') {
+      const mapW = Math.max(0, Math.floor(Math.min(H * ratio, W - cardW(sz, l) - 17)))
+      return { mapW, deckW: W - mapW, deckH: H }
+    }
+    const mapH = Math.max(0, Math.floor(Math.min(W / ratio, H - cardH[sz] - 17)))
+    return { mapW: Math.floor(mapH * ratio), deckW: W, deckH: H - mapH }
+  }
+  const grid = (sz, l, f) => ({
+    cols: Math.floor((f.deckW - 8) / (cardW(sz, l) + 8)),
+    rows: Math.floor((f.deckH - 8) / (cardH[sz] + 8)),
+  })
+  function cardSize(l, f, n) {
+    if (size !== 'auto') return size
+    if (l === 'cards') return 'full'
+    if (l === 'dside' || l === 'dunder') return 'medium'
+    for (const sz of ['full', 'medium']) {
+      const g = grid(sz, l, f)
+      if (g.cols >= 1 && g.rows >= 1 && n <= g.cols * g.rows) return sz
+    }
+    return 'basic'
+  }
+  // Auto: cards beside a window wider than the map's shape, under one taller; a window too small to give the map most
+  // of itself keeps the map and slides the cards out over it.
   const lay = () => {
     if (isMini()) return 'map'
     if (layout !== 'auto') return layout
-    const v = view()
-    if (v.w >= 1200) return 'side'
-    if (v.height >= 900 && v.height > v.w) return 'under'
-    return v.height > v.w ? 'dunder' : 'dside'
+    const v = view(), H = v.height - BAR
+    const l = v.w / H > ratio ? 'side' : 'under'
+    return fit(l).mapW < Math.min(v.w, H * ratio) * .6 ? (l === 'side' ? 'dside' : 'dunder') : l
   }
   const isMini = () => small || view().w < 360 || view().height < 230
   const isOver = () => view().w < 1100
+  // Taller than wide: the panel docks across the bottom instead of beside the map or over it.
+  const isVert = () => view().height > view().w
+  const panelH = () => (open && isVert() && !isMini() ? Math.round(view().height * 0.3) : 0)
 
   /** What a map this wide shows: the smaller it is, the less is on it. */
   function options(t, width, mini) {
@@ -203,7 +240,7 @@
     document.body.classList.toggle('mini', mini)
     const l = lay()
     for (const k of ['side', 'under', 'cards', 'dside', 'dunder']) document.body.classList.toggle(`lay-${k}`, l === k)
-    document.body.classList.toggle('over', isOver() || l === 'side' || l === 'cards')
+    document.body.classList.toggle('over', !isVert() && (isOver() || l === 'side' || l === 'cards'))
     document.body.classList.toggle('narrow', view().w < 600)
     document.body.classList.toggle('stale', stale() || !!(state && state.off))
     if (document.hidden && !pip) return
@@ -217,7 +254,7 @@
       const house = houses().find(x => hit.dataset.u.startsWith(`${x.id}:`))
       if (house) return choose(house.id)
     }
-    if (open && isOver()) shut()
+    if (open && isOver() && !isVert()) shut()
   })
 
   // -------------------------------------------------------------------------
@@ -291,10 +328,19 @@
     if (!t || !state) return
     const now = Date.now()
     // Auto: basic beside or under the map, full when the cards have the window.
-    const sz = size !== 'auto' ? size : l === 'cards' ? 'full' : drawer ? 'medium' : 'basic'
-    const w = sz === 'full' ? 300 : l === 'side' ? 260 : 250
-    d.style.setProperty('--deckw', `${w + 16}px`)
     const list = [...houses()].sort((a, b) => Number(waits(b)) - Number(waits(a)))
+    const f = fit(l)
+    const sz = cardSize(l, f, list.length)
+    const w = cardW(sz, l)
+    document.body.style.setProperty('--deckw', `${l === 'side' ? f.deckW : w + 17}px`)
+    if (l === 'under') {
+      // As many rows as the height holds; more columns than the width holds only when the rows are full.
+      const g = grid(sz, l, f)
+      const rows = Math.max(1, g.rows)
+      const cols = Math.max(Math.min(list.length, Math.max(1, g.cols)), Math.ceil(list.length / rows))
+      d.style.setProperty('--deckh', `${f.deckH}px`)
+      d.style.setProperty('--cols', String(Math.max(1, cols)))
+    }
     const keep = []
     for (const house of list) {
       let c = cards.get(house.id)
@@ -315,6 +361,12 @@
     }
     for (const id of [...cards.keys()]) if (!list.some(house => house.id === id)) cards.delete(id)
     d.replaceChildren(...keep)
+    // The real height of a card, for the next fit: a change of more than a little moves the map and the cards.
+    const tall = Math.max(0, ...keep.map(c => c.offsetHeight))
+    if (tall && Math.abs(tall - cardH[sz]) > 4) {
+      cardH[sz] = tall
+      dirty = true
+    }
     if (l === 'dunder') document.body.style.setProperty('--deckh', `${d.offsetHeight}px`)
   }
 
@@ -506,9 +558,11 @@
   document.head.append(icon)
   function alertMark() {
     const n = waiting()
+    // A change asked for by the on-top button rides on the title until the state says it was made (see onTop).
+    const ask = wantTop === undefined ? '' : wantTop ? ' [top]' : ' [free]'
+    document.title = `${n ? `(${n}) ` : ''}Agent Dimensions${ask}`
     if (n === badge) return
     badge = n
-    document.title = n ? `(${n}) Agent Dimensions` : 'Agent Dimensions'
     const c = document.createElement('canvas')
     c.width = c.height = 64
     const g = c.getContext('2d')
@@ -578,6 +632,30 @@
   })
   function paintMini() {}
 
+  // On top of other windows or not (Windows only): the page can't do it, so it asks by its title, which the mod reads.
+  let wantTop // what was asked, until the state agrees
+  function onTop() {
+    const has = !!state && !state.off && typeof state.cfg.top === 'boolean'
+    if (has && wantTop === state.cfg.top) wantTop = undefined
+    const on = has && (wantTop === undefined ? state.cfg.top : wantTop)
+    for (const id of ['topbtn', 'toptool']) {
+      const b = $(id)
+      b.hidden = !has
+      if (!b.firstChild) b.append(el('i', '', '📌'))
+      b.classList.toggle('on', on)
+      b.setAttribute('aria-pressed', String(on))
+      b.title = on ? 'Kept on top of other windows: click to let it go behind them' : 'Goes behind other windows: click to keep it on top'
+    }
+  }
+  for (const id of ['topbtn', 'toptool']) {
+    $(id).addEventListener('click', e => {
+      e.stopPropagation()
+      if (!state || typeof state.cfg.top !== 'boolean') return
+      wantTop = !(wantTop === undefined ? state.cfg.top : wantTop)
+      refresh()
+    })
+  }
+
   // -------------------------------------------------------------------------
   // Each tick: read the state again, and say so when it has stopped coming.
   // -------------------------------------------------------------------------
@@ -586,10 +664,13 @@
     else if (!state) note(Date.now() - started > 5000 ? 'Waiting for Claude Code. Run /portal window in a session.' : '')
     else if (stale()) note(`Claude Code isn't running. Last seen ${ago(Date.now() - state.at)} ago.`)
     else note('')
+    onTop()
     alertMark()
     chips()
-    deck()
     panel()
+    document.body.classList.toggle('vdock', isVert())
+    document.body.style.setProperty('--pb', `${panelH()}px`)
+    deck()
     need()
     if (dirty || (settle && Date.now() >= settle)) {
       if (settle && Date.now() >= settle) settle = 0

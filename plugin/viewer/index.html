@@ -11,8 +11,8 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:#0b0f18;color:#e6ebf2;font:13px/1.35 "Segoe UI",system-ui,sans-serif;overflow:hidden}
 button,select{font:inherit;color:inherit}
-#app{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) auto auto;height:100%}
-#stage{position:relative;grid-column:1;grid-row:1;display:flex;align-items:center;justify-content:center;overflow:hidden;min-height:0;container-type:size}
+#app{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) auto auto auto;height:100%}
+#stage{position:relative;grid-column:1;grid-row:1;display:flex;align-items:flex-start;justify-content:center;overflow:hidden;min-height:0;container-type:size}
 /* As big as fits, at the map's own shape: the picture stretches with it between one drawing and the next. */
 #map{width:min(100cqw,calc(100cqh*1376/768));aspect-ratio:1376/768;line-height:0;transition:filter .4s}
 .stale #map{filter:grayscale(1) brightness(.6)}
@@ -22,7 +22,7 @@ button,select{font:inherit;color:inherit}
 #ticker{max-width:100%;padding:3px 10px;border-radius:999px;background:#0b0f18cc;border:1px solid #ffffff33;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;z-index:1;animation:fade 8s linear 1 both}
 @keyframes fade{0%{opacity:0}4%,85%{opacity:1}100%{opacity:0}}
 @keyframes pulse{50%{opacity:.72}}
-#bar{position:relative;z-index:5;grid-column:1;grid-row:3;display:flex;align-items:center;gap:6px;height:32px;padding:0 6px;background:#111723;border-top:1px solid #ffffff1f;min-width:0}
+#bar{position:relative;z-index:5;grid-column:1;grid-row:4;display:flex;align-items:center;gap:6px;height:32px;padding:0 6px;background:#111723;border-top:1px solid #ffffff1f;min-width:0}
 #counts{color:#9aa4b4;white-space:nowrap;flex:none}
 #chips{display:flex;gap:5px;overflow-x:auto;flex:1;min-width:0;scrollbar-width:none}
 #chips::-webkit-scrollbar{display:none}
@@ -41,7 +41,7 @@ select.tool{max-width:15ch;padding:0 4px}
 .narrow select.tool{max-width:9ch}
 .narrow .tool{padding:0 6px}
 select.tool option{background:#1a2231}
-#panel{grid-column:2;grid-row:1/4;width:330px;display:flex;flex-direction:column;background:#111723;border-left:1px solid #ffffff1f;min-height:0}
+#panel{grid-column:2;grid-row:1/5;width:330px;display:flex;flex-direction:column;background:#111723;border-left:1px solid #ffffff1f;min-height:0}
 #panel[hidden],[hidden]{display:none!important}
 .over #panel{position:absolute;left:0;right:0;bottom:32px;width:auto;max-height:40%;border-left:0;border-top:1px solid #c9a85a88;border-bottom:1px solid #c9a85a88;z-index:4;box-shadow:0 0 24px #000a}
 .over #panel.tall{max-height:calc(100% - 32px)}
@@ -70,13 +70,19 @@ select.tool option{background:#1a2231}
 #deck .card{flex:none;line-height:0;cursor:pointer;border-radius:8px;outline:2px solid transparent}
 #deck .card.on{outline-color:#fff}
 #deck .card.wait{outline-color:#ffb020}
-.lay-side #deck{grid-column:2;grid-row:1/3;flex-direction:column;width:var(--deckw,276px);border-left:1px solid #ffffff1f}
-.lay-under #deck{grid-column:1;grid-row:2;flex-direction:row;max-height:46vh;border-top:1px solid #ffffff1f}
+/* Beside: as many columns as the width the map leaves. Under: rows that fill the height it leaves, then sideways. */
+.lay-side #deck{grid-column:2;grid-row:1/3;flex-wrap:wrap;align-content:flex-start;justify-content:safe center;width:var(--deckw,276px);border-left:1px solid #ffffff1f}
+.lay-side #bar{grid-column:1/3}
+.lay-under #deck{grid-column:1;grid-row:2;display:grid;grid-template-columns:repeat(var(--cols,1),max-content);align-content:start;justify-content:safe center;height:var(--deckh,46vh);border-top:1px solid #ffffff1f}
+/* Scrollbars in the window's own colors. */
+#deck,#body{scrollbar-width:thin;scrollbar-color:#c9a85a99 #0b0f18}
 .lay-cards #stage{display:none}
 .lay-cards #deck{grid-column:1;grid-row:1/3;flex-wrap:wrap;align-content:flex-start;justify-content:center}
 .lay-side #panel,#size{display:none}
 .lay-side #size,.lay-under #size,.lay-cards #size,.lay-dside #size,.lay-dunder #size{display:block}
 .lay-cards #panel{position:absolute;right:0;top:0;bottom:32px;z-index:4;box-shadow:0 0 24px #000a}
+/* A window taller than wide: the panel (a session, the feed) docks across the bottom, above the bar. */
+.vdock #panel{display:flex;position:static;grid-column:1/3;grid-row:3;width:auto;height:var(--pb);max-height:none;border-left:0;border-top:1px solid #ffffff1f;box-shadow:none}
 .mini #deck,.mini #dhandle{display:none!important}
 /* The drawer layouts: the map keeps the window, and the cards slide out over it from the side or the bottom. */
 #dhandle{display:none;position:absolute;z-index:4;border:1px solid #c9a85a88;background:#151c2aee;color:#e6ebf2;font-weight:700;cursor:pointer;transition:right .25s ease,bottom .25s ease}
@@ -85,16 +91,25 @@ select.tool option{background:#1a2231}
 .lay-dside #dhandle,.lay-dunder #dhandle{display:block}
 .lay-dside #dhandle{top:50%;right:0;transform:translateY(-50%);writing-mode:vertical-rl;padding:12px 4px;border-radius:8px 0 0 8px;border-right:0}
 .lay-dside.dopen #dhandle{right:var(--deckw,276px)}
-.lay-dunder #dhandle{left:50%;bottom:32px;transform:translateX(-50%);padding:3px 16px;border-radius:8px 8px 0 0;border-bottom:0}
-.lay-dunder.dopen #dhandle{bottom:calc(32px + var(--deckh,0px))}
+.lay-dunder #dhandle{left:50%;bottom:calc(32px + var(--pb,0px));transform:translateX(-50%);padding:3px 16px;border-radius:8px 8px 0 0;border-bottom:0}
+.lay-dunder.dopen #dhandle{bottom:calc(32px + var(--pb,0px) + var(--deckh,0px))}
 .lay-dside #deck,.lay-dunder #deck{position:absolute;z-index:3;transition:transform .25s ease;box-shadow:0 0 24px #000a}
-.lay-dside #deck{top:0;right:0;bottom:32px;width:var(--deckw,276px);flex-direction:column;border-left:1px solid #c9a85a88;transform:translateX(100%)}
-.lay-dunder #deck{left:0;right:0;bottom:32px;max-height:52%;flex-direction:row;border-top:1px solid #c9a85a88;transform:translateY(calc(100% + 32px))}
+.lay-dside #deck{top:0;right:0;bottom:calc(32px + var(--pb,0px));width:var(--deckw,276px);flex-direction:column;border-left:1px solid #c9a85a88;transform:translateX(100%)}
+.lay-dunder #deck{left:0;right:0;bottom:calc(32px + var(--pb,0px));max-height:52%;flex-direction:row;border-top:1px solid #c9a85a88;transform:translateY(calc(100% + 32px))}
 .lay-dside.dopen #deck,.lay-dunder.dopen #deck{transform:none}
 .mini #bar,.mini #notes,.mini #panel{display:none!important}
 #minibar{display:none;position:absolute;left:0;right:0;bottom:0;height:20px;line-height:20px;padding:0 8px;font-size:12px;font-weight:700;background:#111723cc;color:#9aa4b4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:2}
 .mini #minibar{display:block;cursor:pointer}
 #minibar.wait{background:#ffb020;color:#1a1206}
+/* Keep on top: on the small map, where it matters most. */
+#topbtn{display:none;position:absolute;top:4px;right:4px;z-index:3;height:24px;border-radius:6px;border:1px solid #ffffff3b;background:#151c2aee;cursor:pointer}
+.mini #topbtn{display:block}
+#topbtn[hidden],#toptool[hidden]{display:none!important}
+/* The pin: off, it stands up out of a raised button, tilted; on, it is pushed in, straight, and the button sits sunk. */
+#topbtn,#toptool{width:26px;padding:0;font-size:13px;line-height:1;box-shadow:0 2px 0 #000c,inset 0 1px 0 #ffffff1f}
+#topbtn i,#toptool i{display:inline-block;font-style:normal;transform:rotate(40deg) translateY(-1px);opacity:.6;transition:transform .15s,opacity .15s}
+#topbtn.on,#toptool.on{background:#080b12;border-color:#c9a85a;box-shadow:inset 0 2px 4px #000}
+#topbtn.on i,#toptool.on i{transform:none;opacity:1}
 </style>
 </head>
 <body>
@@ -104,6 +119,7 @@ select.tool option{background:#1a2231}
     <div id="note" hidden></div>
     <div id="notes"><div id="ticker" hidden></div><button id="need" hidden></button></div>
     <div id="minibar"></div>
+    <button id="topbtn" title="Keep on top of other windows" hidden></button>
   </div>
   <div id="bar">
     <span id="counts"></span>
@@ -112,6 +128,7 @@ select.tool option{background:#1a2231}
     <select id="lay" class="tool" title="Layout" aria-label="Layout"><option value="auto">Auto</option><option value="map">Map</option><option value="side">Map + cards beside</option><option value="under">Map + cards under</option><option value="dside">Map + cards drawer (side)</option><option value="dunder">Map + cards drawer (bottom)</option><option value="cards">Cards</option></select>
     <select id="size" class="tool" title="Card detail" aria-label="Card detail"><option value="auto">Cards: auto</option><option value="basic">Basic</option><option value="medium">Medium</option><option value="full">Full</option></select>
     <button id="feedbtn" class="tool" title="What happened lately">Feed</button>
+    <button id="toptool" class="tool" hidden></button>
     <button id="pipbtn" class="tool" title="Shrink this window to a small map; click its bar to bring it back" hidden>Mini map</button>
   </div>
   <div id="deck" hidden></div>

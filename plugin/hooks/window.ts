@@ -126,7 +126,8 @@ export type WindowState = {
   dim: string
   /** When the dimensions' art was last written. */
   artAt: number
-  cfg: { chat: string; key: boolean }
+  /** `top`: whether the window is kept on top of others; there on Windows alone, where the page offers to change it. */
+  cfg: { chat: string; key: boolean; top?: boolean }
   /** `/portal window off`: nothing more is coming. */
   off?: boolean
   /** From `windowHouses`. */
@@ -244,7 +245,7 @@ for ($i = 0; $i -lt $wait + $hold; $i++) {
     if ([AgentDimensions.W]::IsWindowVisible($w)) {
       $s = New-Object System.Text.StringBuilder 256
       [void][AgentDimensions.W]::GetWindowText($w, $s, 256)
-      if ($s.ToString() -match '^(\\(\\d+\\) )?Agent Dimensions$') { [void][AgentDimensions.W]::SetWindowPos($w, $global:to, 0, 0, 0, 0, 0x13); $global:n++ }
+      if ($s.ToString() -match '^(\\(\\d+\\) )?Agent Dimensions( \\[(top|free)\\])?$') { [void][AgentDimensions.W]::SetWindowPos($w, $global:to, 0, 0, 0, 0, 0x13); $global:n++ }
     }
     $true }, [IntPtr]::Zero)
   if ($global:n -gt 0 -and $found -lt 0) { $found = $i }
@@ -253,4 +254,41 @@ for ($i = 0; $i -lt $wait + $hold; $i++) {
   Start-Sleep -Milliseconds 500
 }
 if ($global:n -eq 0) { exit 1 }`], { env: { AD_PIN: on ? '-1' : '-2', AD_WAIT: String(waitS * 2), AD_HOLD: String(holdS * 2) }, timeoutMs: (waitS + holdS + 15) * 1000 })
+}
+
+/**
+ * Windows: one PowerShell for as long as the window is open, which reads the window's title each second. The page asks
+ * for a change by its title alone, "Agent Dimensions [top]" or "[free]", until the state it reads says it was made:
+ * this sets the window so and writes "top" or "free". The window's search is compiled code, so a second costs next to
+ * nothing. It ends once no window has been seen for 30 seconds; the module unloading or the loop ending kills it too.
+ */
+export function watchTitle($: EngineInterface) {
+  return $.process.spawn({ argv: ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', `Add-Type -Name T -Namespace AgentDimensions -UsingNamespace System.Text,System.Text.RegularExpressions -MemberDefinition '
+[DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr w, IntPtr a, int x, int y, int cx, int cy, uint f);
+delegate bool EW(IntPtr w, IntPtr p);
+[DllImport("user32.dll")] static extern bool EnumWindows(EW f, IntPtr p);
+[DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr w, StringBuilder s, int n);
+[DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr w);
+public static string Tick() {
+  string hit = null;
+  EnumWindows(delegate(IntPtr w, IntPtr p) {
+    if (!IsWindowVisible(w)) return true;
+    StringBuilder s = new StringBuilder(256);
+    GetWindowText(w, s, 256);
+    Match m = Regex.Match(s.ToString(), @"^(\\(\\d+\\) )?Agent Dimensions( \\[(top|free)\\])?$");
+    if (!m.Success) return true;
+    string want = m.Groups[3].Value;
+    if (want == "top") SetWindowPos(w, new IntPtr(-1), 0, 0, 0, 0, 0x13);
+    if (want == "free") SetWindowPos(w, new IntPtr(-2), 0, 0, 0, 0, 0x13);
+    hit = want;
+    return true;
+  }, IntPtr.Zero);
+  return hit;
+}'
+$miss = 0
+while ($miss -lt 30) {
+  $hit = [AgentDimensions.T]::Tick()
+  if ($null -eq $hit) { $miss++ } else { $miss = 0; if ($hit) { [Console]::Out.WriteLine($hit); [Console]::Out.Flush() } }
+  Start-Sleep -Milliseconds 1000
+}`] })
 }

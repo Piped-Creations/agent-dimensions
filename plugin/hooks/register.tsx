@@ -23,7 +23,7 @@ import { HIDDEN_MS, INTRO_MS, PORTAL_MS, portalSvg } from './portal'
 import { MAP_H, MAP_W, rtsOverlay } from './rts'
 import { dimensions, loadArt, loadDimensions, ownFolder, problemLines, soundOf } from './dimensions'
 import { due, latestOf, LATEST, updateOf, type Checked } from './update'
-import { buildOf, dimFile, dimJs, dimsJs, launch, launchPlan, PAGE_FILES, pin, stateJs, WINDOW_DIMS, WINDOW_STATE, windowHouses, writerStep } from './window'
+import { buildOf, dimFile, dimJs, dimsJs, launch, launchPlan, PAGE_FILES, pin, stateJs, watchTitle, WINDOW_DIMS, WINDOW_STATE, windowHouses, writerStep } from './window'
 import type { Writer } from './window'
 
 // ===========================================================================
@@ -503,7 +503,7 @@ async function pruneReports($: EngineInterface) {
 // The window: the map in a browser window of its own (see window.ts and viewer/). It only shows.
 // ===========================================================================
 // The switch (`/portal window`, `/portal window off`) and the settings the page draws by, read together now and then.
-let win: { on: boolean; theme: unknown; chat: unknown; key: unknown; at: number } | undefined
+let win: { on: boolean; theme: unknown; chat: unknown; key: unknown; top: boolean; at: number } | undefined
 let writer: Writer = { mine: false, wroteAt: 0, sig: '' }
 let writing = false
 // This mod's build of the page, and when the copy on disk was last held against it. A session older than that copy
@@ -546,12 +546,39 @@ let onWindows = false
 /** Keeps the window on top of other windows, or not, and remembers which. Windows only. */
 async function pinWindow($: EngineInterface, on: boolean, waitS = 5) {
   await $.store.set('onTop', on)
+  win = undefined
   if (!onWindows) return 'Keeping the window on top works on Windows only.'
   const r = await pin($, on, waitS, 2).catch(() => undefined)
   if (r?.exitCode !== 0) return `No open window was found. It will ${on ? '' : 'not '}stay on top the next time it opens.`
   return on ? 'The window stays on top of other windows. /portal window top off lets it go behind them.' : 'The window goes behind other windows again. /portal window top on keeps it on top.'
 }
 const WINDOW_EVERY_MS = 10_000
+
+// The page's on-top button: one watcher of the window's title at a time (see watchTitle). Once it ends (the window
+// closed) it starts again only after a while, or with the next /portal window.
+let watching = false
+let watchEnded = 0
+const WATCH_AGAIN_MS = 5 * 60_000
+function watchWindow($: EngineInterface) {
+  if (watching || !onWindows || Date.now() - watchEnded < WATCH_AGAIN_MS) return
+  watching = true
+  void (async () => {
+    try {
+      for await (const c of watchTitle($)) {
+        if (c.stream !== 'stdout') continue
+        const want = c.text.trim().split(/\s+/).pop()
+        if (want !== 'top' && want !== 'free') continue
+        if ((await readSettings($)).onTop !== (want === 'top')) await $.store.set('onTop', want === 'top')
+        win = undefined
+      }
+    } catch {
+      // No PowerShell: the button just does nothing.
+    } finally {
+      watching = false
+      watchEnded = Date.now()
+    }
+  })()
+}
 const FILES_EVERY_MS = 60_000
 
 function viewerDir() {
@@ -560,8 +587,8 @@ function viewerDir() {
 
 async function windowSettings($: EngineInterface) {
   if (win && Date.now() - win.at < WINDOW_EVERY_MS) return win
-  const [on, theme, chat, key] = await Promise.all(['window', 'theme', 'chat', 'key'].map(k => $.store.get(k).catch(() => undefined)))
-  win = { on: on === true, theme, chat, key, at: Date.now() }
+  const [on, theme, chat, key, onTop] = await Promise.all(['window', 'theme', 'chat', 'key', 'onTop'].map(k => $.store.get(k).catch(() => undefined)))
+  win = { on: on === true, theme, chat, key, top: onTop !== false, at: Date.now() }
   // The map is in one place: when another session opens the window, this one's pane closes, once. /portal reopens it.
   if (win.on && !handedOff) {
     handedOff = true
@@ -607,12 +634,13 @@ async function writeWindow($: EngineInterface, all: readonly House[], files: rea
     const body = {
       dim: dimensionOf(typeof cfg.theme === 'string' ? cfg.theme : undefined).key,
       artAt: files.find(f => f.name === WINDOW_DIMS)?.mtimeMs ?? 0,
-      cfg: { chat: CHATS.includes(cfg.chat as Chat) ? (cfg.chat as Chat) : 'auto', key: cfg.key !== false },
+      cfg: { chat: CHATS.includes(cfg.chat as Chat) ? (cfg.chat as Chat) : 'auto', key: cfg.key !== false, ...(onWindows ? { top: cfg.top } : {}) },
       houses: windowHouses(all, now, STALE_MS, ACTIVE_MS),
     }
     const sig = JSON.stringify(body)
     const step = writerStep(writer, files.find(f => f.name === WINDOW_STATE), now, sig)
     writer.mine = step.mine
+    if (writer.mine) watchWindow($)
     if (!step.write) return
     if (now - filesAt >= FILES_EVERY_MS) {
       filesAt = now
@@ -670,6 +698,7 @@ async function openWindow($: EngineInterface, arg: string, top = '') {
       : 'A newer Agent Dimensions wrote the window\'s files. Restart this session, then run /portal window again.'
   }
   outdated = false
+  watchEnded = 0
   await writeArt($, new Set((await $.fs.list(viewerDir()).catch(() => [])).map(f => f.name)))
   // The pane closes once the browser is up, not before: a scan in between leaves it alone.
   handedOff = true
@@ -686,7 +715,7 @@ async function openWindow($: EngineInterface, arg: string, top = '') {
     // On top of other windows unless turned off: found by its title once it appears, while this answer goes back.
     const pinned = onWindows && t.clean && (await readSettings($)).onTop
     if (pinned) void pin($, true, 15, 20).catch(() => undefined)
-    return `The map moved to its own window${pinned ? ', on top of other windows (/portal window top off lets it go behind them)' : ''}. It only shows the map: nothing in it talks to Claude Code. /portal brings it back here; /portal window off stops the window.${t.clean ? '' : '\nFor a clean window with no tabs, install Edge or Chrome.'}`
+    return `The map moved to its own window${pinned ? ', on top of other windows (/portal window top off lets it go behind them)' : ''}. It only shows the map: nothing in it talks to Claude Code, apart from its 📌 on-top button on Windows. /portal brings it back here; /portal window off stops the window.${t.clean ? '' : '\nFor a clean window with no tabs, install Edge or Chrome.'}`
   }
   return `No browser could be started. Open this file in one: ${file}`
 }
