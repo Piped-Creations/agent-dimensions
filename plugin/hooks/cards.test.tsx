@@ -67,11 +67,11 @@ test('the card shows level-ups, loot, quests and badges', async ($, on) => {
     props: { title: 'Agent Dimensions', isFocused: false, bodyColumns: 120, placement: 'dock', scroll: { offset: 0, bodyRows: 50 }, view: {} } })
 
   const sheet = await card(ui, 'game')
-  for (const part of ['LEVEL UP! Lv 15', 'Full party unlocked', "New: Scout's report", 'Task: Find the bubble code', 'Found the bubble code in rts', '>1/3<', '▶ Add sounds']) expect(sheet).toContain(part)
+  for (const part of ['Lv 15 · ', 'Full party unlocked', "New: Scout's report", 'Task: Find the bubble code', 'Found the bubble code in rts', '>1/3<', '▶ Add sounds']) expect(sheet).toContain(part)
   // Each badge says how it is earned when hovered: held ones as they are, the others locked.
   expect(sheet).toContain('🎉 Full party')
   expect(sheet).toContain('🔒 Night owl')
-  expect(sheet).toContain('Not held yet. How it is earned:')
+  expect(sheet).toContain('Locked: ')
   await ui.unmount()
 })
 

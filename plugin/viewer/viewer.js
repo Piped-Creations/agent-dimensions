@@ -167,7 +167,7 @@
   // the height left over, in rows, and scroll sideways once the rows are full. The map keeps room for one row (or
   // column) of basic cards; Auto detail then picks the fullest cards that all fit in the room left.
   const BAR = 32
-  const cardH = { basic: 74, medium: 167, full: 257 } // measured again once the cards are drawn
+  const cardH = { basic: 74, medium: 167, full: 291 } // measured again once the cards are drawn
   const cardW = (sz, l) => (sz === 'full' ? 300 : l === 'side' ? 260 : 250)
   // The room kept for the cards: one of the size picked, or of basic ones under Auto. 17: the padding and the border.
   function fit(l) {
@@ -347,12 +347,13 @@
       if (!c) {
         c = el('div', 'card')
         c.attachShadow({ mode: 'open' })
-        c.addEventListener('pointerdown', () => choose(house.id))
+        // A press on an artifact's link opens it: choosing would draw the card again under the press, link and all.
+        c.addEventListener('pointerdown', e => { if (!e.composedPath().some(n => n.localName === 'a')) choose(house.id) })
         cards.set(house.id, c)
       }
       const st = house.stats
       const s = E.sheetSvg({
-        home: house, color: colorOf(t, house), sprite: t.sprite, rts: t, now, width: w, helperWidth: Math.round(w / 2), basic: sz === 'basic', medium: sz === 'medium', withPortrait: true, compacting: false,
+        home: house, color: colorOf(t, house), sprite: t.sprite, rts: t, now, width: w, helperWidth: Math.round(w / 2), basic: sz === 'basic', medium: sz === 'medium', withPortrait: true, compacting: false, slots: true, noHelpers: true,
         levelUp: !!(st && st.levelUpAt && now - st.levelUpAt < 90000), badge: house.newBadge && now - house.newBadge.at < 300000 ? house.newBadge.id : undefined, newMs: 600000,
       })
       c.shadowRoot.innerHTML = `<style>svg{display:block}</style>${s.svg}`
@@ -396,7 +397,7 @@
     const body = $('body')
     if (tab === 'sheet' && house && t) {
       const s = E.sheetSvg({
-        home: house, color: colorOf(t, house), sprite: t.sprite, rts: t, now, width: 306, helperWidth: 150, basic: false, withPortrait: true, compacting: false,
+        home: house, color: colorOf(t, house), sprite: t.sprite, rts: t, now, width: 306, helperWidth: 150, basic: false, withPortrait: true, compacting: false, slots: true, noHelpers: true,
         levelUp: !!(st && st.levelUpAt && now - st.levelUpAt < 90000), badge: house.newBadge && now - house.newBadge.at < 300000 ? house.newBadge.id : undefined, newMs: 600000,
       })
       sheetRoot.shadowRoot.innerHTML = `<style>svg{display:block}</style>${s.svg}`

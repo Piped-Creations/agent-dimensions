@@ -48,8 +48,9 @@ It never writes a build, start-up, settings or instructions file, or anything ou
 | `session.start`, `session.end` | Sets up the map and its timers; writes the session's report one last time at the end |
 | `turn.start`, `turn.complete` | Moves the agent to the town hall or home; at the end of a turn plays the "done" sound, and a finished helper's report becomes loot on its card |
 | `tool.call` | Moves the agent to the building for the tool (Read → library, Bash → forge …), shows a short line about it in its bubble, keeps the to-do list as the quest log, and notes a question waiting for you |
-| `classic.PostToolUse`, `classic.PostToolUseFailure` | After a call: the artifact you published (its link on your card), the folder you edit (for the Git line), the Task tools' quest log, and whether a test run passed or failed (the boss fight) |
+| `classic.PostToolUse`, `classic.PostToolUseFailure` | After a call: the artifact you published (its link on your card), including a page published through Claude's `claude-artifacts` MCP server (`publish_version`, `publish_files`, `edit_version`), whose result it reads for the link and title only; the folder you edit (for the Git line), the Task tools' quest log, and whether a test run passed or failed (the boss fight) |
 | `classic.SubagentStart` | A new helper appears on the map under its task's description |
+| `agent.spawn` | A workflow's agent appears on the map under its label, and leaves when the workflow ends or after 10 minutes without a tool call. It reads only the label and the new agent's id |
 | `classic.PermissionRequest` | Marks the agent as waiting for you, plays the alert and sends a notification (`/portal notify` sets which). It doesn't answer the prompt |
 | `classic.PostCompact` | A compaction heals the session (and may earn the Alchemist badge) |
 | `session.measure` | Refreshes the card's health and limit bars; warns once when health is low |

@@ -299,7 +299,7 @@ let artifacts: NonNullable<House['artifacts']> = []
 // What finished helpers left behind, and the main agent's to-do list as quests.
 let loot: NonNullable<House['loot']> = []
 let quests: NonNullable<House['quests']> = []
-const QUESTS_MAX = 12
+const QUESTS_MAX = 10
 const questsDone = new Set<string>()
 // Levels: the last one seen (a reload starts unknown, so it doesn't celebrate) and when it last went up.
 let lastLevel: number | undefined
@@ -350,14 +350,21 @@ async function award($: EngineInterface, id: string) {
 }
 const ARTIFACT_URL = /https:\/\/claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9_-]+/
 
-/** A publish of the Artifact tool: its link and title join this session's artifacts. */
+/** The artifacts server's tools that publish a page: they answer with its link and title, as JSON. */
+const PUBLISH_TOOL = /^mcp__.*artifacts__(publish_version|publish_files|edit_version)$/
+
+/** A publish of the Artifact tool, or of the artifacts server: its link and title join this session's artifacts. */
 async function noteArtifact($: EngineInterface, by: string, input: Record<string, unknown>, result: unknown) {
   if ((input.action ?? 'publish') !== 'publish' || input.asset === true || input.type_url !== undefined) return
-  const url = JSON.stringify(result ?? '').match(ARTIFACT_URL)?.[0]
+  const text = JSON.stringify(result ?? '')
+  const url = text.match(ARTIFACT_URL)?.[0]
   if (url === undefined) return
   const file = typeof input.file_path === 'string' ? input.file_path : ''
   const page = file ? String(await $.fs.read(file, { length: 8192 }).catch(() => '')) : ''
+  // The server's answer is JSON inside the result's text, so its quotes come escaped once or twice.
+  const said = text.match(/\\*"title\\*":\\*"((?:[^"\\]|\\[^"])*?)\\*"/)?.[1]?.replace(/\\/g, '')
   const title = (typeof input.title === 'string' && input.title)
+    || said
     || page.match(/<title>([^<]{1,80})<\/title>/i)?.[1]?.trim()
     || file.replace(/\\/g, '/').split('/').pop()?.replace(/\.[a-z]+$/i, '')
     || 'Artifact'
@@ -473,6 +480,16 @@ async function scanTranscripts($: EngineInterface) {
       for (const a of await $.fs.list(`${dir}/${id}/subagents`).catch(() => [])) {
         if (a.kind === 'file' && a.name.endsWith('.jsonl') && now - a.mtimeMs < BUSY_MS)
           crew.push({ id: a.name.slice(0, -6), label: 'crew', type: 'subagent', mode: 'work', place: 'hall', since: a.mtimeMs })
+      }
+      // A workflow's agents write a folder deeper, a folder a run: subagents/workflows/<run>/agent-<id>.jsonl.
+      for (const run of await $.fs.list(`${dir}/${id}/subagents/workflows`).catch(() => [])) {
+        if (run.kind !== 'dir' || now - run.mtimeMs > GONE_MS) continue
+        for (const a of await $.fs.list(`${dir}/${id}/subagents/workflows/${run.name}`).catch(() => [])) {
+          if (a.kind !== 'file' || !a.name.endsWith('.jsonl') || a.name === 'journal.jsonl' || now - a.mtimeMs >= BUSY_MS) continue
+          const meta: unknown = await $.fs.read(`${dir}/${id}/subagents/workflows/${run.name}/${a.name.slice(0, -6)}.meta.json`).catch(() => '')
+          const label = /"description":"((?:[^"\\]|\\.)*)"/.exec(typeof meta === 'string' ? meta : '')?.[1]
+          crew.push({ id: a.name.slice(0, -6), label: label ? (JSON.parse(`"${label}"`) as string) : 'crew', type: 'workflow', mode: 'work', place: 'hall', since: a.mtimeMs })
+        }
       }
       // An open session stays lit however long it has been idle.
       found.push({ id, name: nameOf(cwd, id.slice(0, 8)), cwd, updated: isOpen ? now : f.mtimeMs, ended: !isOpen, active: f.mtimeMs, villagers: crew, unmanaged: true })
@@ -813,9 +830,19 @@ async function tickTown($: EngineInterface) {
   if (r.deny) mounted = undefined // closed: the next render mounts it again
 }
 
+/**
+ * A workflow's agents, by id, and when each last did something. `$.agent.list()` doesn't list them, so they go home
+ * at their turn.complete, or after WORKFLOW_QUIET_MS without a call.
+ */
+const workflowAgents = new Map<string, number>()
+const WORKFLOW_QUIET_MS = 10 * 60_000
+
 /** Subagents that ended without a turn.complete (stopped, failed, killed) go home too. */
 async function pruneAgents($: EngineInterface) {
   const live = new Set((await $.agent.list().catch(() => [])).filter(a => ['pending', 'running', 'waiting'].includes(a.status)).map(a => a.id))
+  const now = Date.now()
+  for (const [id, at] of workflowAgents) if (now - at < WORKFLOW_QUIET_MS) live.add(id)
+    else workflowAgents.delete(id)
   let gone = false
   for (const id of villagers.keys()) {
     if (id !== MAIN && !live.has(id)) {
@@ -855,7 +882,7 @@ function afterTool($: EngineInterface, id: string, tool: string, input: unknown,
       const at = briefs.findIndex(b => b.type === type && b.description === description)
       if (at >= 0) briefs.splice(at, 1)
     }
-    if (tool === 'Artifact' && !failed) void noteArtifact($, id, args, response).catch(() => undefined)
+    if ((tool === 'Artifact' || PUBLISH_TOOL.test(tool)) && !failed) void noteArtifact($, id, args, response).catch(() => undefined)
     // Where it edits, for the journal; a command may have changed files too.
     if (!failed) {
       const file = String(args.file_path ?? args.notebook_path ?? '').replace(/\\/g, '/')
@@ -970,6 +997,7 @@ export const register: Register = on => {
 
   on('session.end', async ($, e, next) => {
     villagers.clear()
+    workflowAgents.clear()
     villagers.set(MAIN, { id: MAIN, label: 'Claude', type: 'main', mode: 'idle', place: 'home', since: Date.now() })
     await publish($, true).catch(() => undefined)
     return next(e)
@@ -978,11 +1006,23 @@ export const register: Register = on => {
   // A subagent leaves home; it heads to the town hall until its first tool call. Its task's description comes from
   // the Agent tool call that started it (noted in tool.call below).
   on('classic.SubagentStart', async ($, e, next) => {
+    if (workflowAgents.has(e.agent_id)) return next(e) // placed at agent.spawn, with its label
     const at = briefs.findIndex(b => b.type === e.agent_type)
     const brief = at >= 0 ? briefs.splice(at, 1)[0] : undefined
     setPlace(e.agent_id, 'hall', brief?.description || e.agent_type, e.agent_type)
     void publish($)
     return next(e)
+  })
+
+  // A workflow script's agent() starts an agent: no Agent tool call or list row names it, so it is placed here.
+  on('agent.spawn', async ($, e, next) => {
+    const r = await next(e)
+    if (e.workflow !== undefined && r.agentId !== undefined) {
+      workflowAgents.set(r.agentId, Date.now())
+      setPlace(r.agentId, 'hall', e.description || e.subagentType || 'workflow', e.subagentType || 'workflow')
+      void publish($)
+    }
+    return r
   })
 
   on('turn.start', async ($, e, next) => {
@@ -998,6 +1038,7 @@ export const register: Register = on => {
   // Each tool call sends the agent to the matching building.
   on('tool.call', async ($, e, next) => {
     const id = e.agentId ?? MAIN
+    if (workflowAgents.has(id)) workflowAgents.set(id, Date.now())
     const v = villagers.get(id)
     if (v !== undefined) {
       const place = placeOf(String(e.tool))
@@ -1104,6 +1145,7 @@ export const register: Register = on => {
         void sound($, 'loot')
       }
       villagers.delete(e.agentId)
+      workflowAgents.delete(e.agentId)
       departed.delete(e.agentId)
       says.delete(e.agentId)
     }

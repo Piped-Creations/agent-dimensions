@@ -241,6 +241,7 @@ On the desktop map, an agent waiting on you gets an amber "!" over its head.
 - **The command isn't found.** Check that the plugin is installed with `claude plugin list`. It loads in sessions started after the install, so start a new session.
 - **Focus is low.** That's the prompt cache cooling while a session is idle. Work in the session and it refills.
 - **A session is missing from the map.** Sessions show up once Claude Code has written their session files, so give a brand-new session a moment. On Windows, open sessions are found through PowerShell.
+- **Quests stay empty, or Claude doesn't know its to-do list.** Quests come from Claude Code's task tools, which it turns on by default only for some models. Turn them on for every model: add `"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"` to the `"env"` block of `~/.claude/settings.json` (Claude Code 2.1.233 or later), then start a new session.
 - **Too noisy.** Use `/portal sound minimal`, `/portal notify minimal`, `/portal chat quiet` or `/portal intro off`.
 - **Cards crowd the map.** Try `/portal cards basic` or `/portal layout map`.
 

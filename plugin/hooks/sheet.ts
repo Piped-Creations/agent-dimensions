@@ -3,6 +3,7 @@ import { cut, esc, portrait, RING } from './rts'
 import type { Sprite } from './rts'
 import { ACTIVITY_OF } from './rts-themes'
 import type { RtsTheme } from './rts-themes'
+import { gitColor, gitDetails } from './journal'
 import { BADGES, bars, className, explain, hpColor, levelOf, modelName, sessionHp, span } from './stats'
 
 // A session's card as one drawing: a character sheet with its helpers' small cards under it.
@@ -76,7 +77,17 @@ export type SheetArgs = {
    * card's actions, which a picture cannot hold), flush under the picture. Helpers' cards come back as a picture of their own.
    */
   split?: boolean
+  /**
+   * The Git folder's state and the published artifacts as slots at the left of the quest row, each with its note,
+   * an artifact's a link. For the window's page; the pane draws its own on the card's last line.
+   */
+  slots?: boolean
+  /** The main agent's card alone: its helpers' small cards are left out (the window lists them in its panel). */
+  noHelpers?: boolean
 }
+
+/** A published artifact's link: only claude.ai's, as the session's report is read as it is. */
+const ARTIFACT_LINK = /^https:\/\/claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9_-]+$/
 
 /** Where an agent is, for its line on a card: the dot's color, the words, and their color. */
 export function spot(rts: RtsTheme, v: Villager) {
@@ -85,14 +96,13 @@ export function spot(rts: RtsTheme, v: Villager) {
 }
 
 /** A part that explains itself on hover: where it is, and the note it shows. */
-type Hot = { x: number; y: number; w: number; height: number; title?: string; age?: string; lines: string[] }
+type Hot = { x: number; y: number; w: number; height: number; title?: string; age?: string; lines: string[]; href?: string }
 
 /** The card's SVG, its size in pixels, and what it says for a reader that cannot see it. */
 export function sheetSvg(a: SheetArgs) {
   const { home, color, rts, now, width: w, basic } = a
   const st = home.stats
   const out: string[] = []
-  const banners: string[] = []
   const hots: Hot[] = []
   // A note's line holds about this many characters.
   const chars = Math.floor((w - 36) / 5.3)
@@ -119,7 +129,7 @@ export function sheetSvg(a: SheetArgs) {
       const lv = levelOf(st.xp)
       out.push(`<rect x="35" y="42" width="34" height="14" rx="7" fill="#0c1018" stroke="${color}"/>`
         + `<text x="52" y="52.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="${INK}">Lv ${lv}</text>`)
-      hot(33, 40, 38, 18, 'The level grows with the tokens this session has worked through.', `Level ${lv}`)
+      hot(33, 40, 38, 18, 'Grows with the tokens this session works through.', `Level ${lv}`)
       said.push(`level ${lv}`)
     }
     const room = Math.floor((w - PAD - pillW - 8 - 74) / 7.9)
@@ -142,32 +152,39 @@ export function sheetSvg(a: SheetArgs) {
       out.push(`<rect x="8" y="${y}" width="${w - 16}" height="22" rx="6" fill="${ink}1c" stroke="${ink}66"/>${inner}`)
       y += 27
     }
-    // A shout lies over the header beside the portrait, so the card keeps its height while it shows.
-    const shout = (ink: string, text: string) => {
-      const sy = 36 - banners.length * 26
-      const sw = w - 82
-      // A tooltip bubble whose tail points back at the portrait's level badge.
-      const tail = `M75 ${sy + 7}L68 ${sy + 11}L75 ${sy + 15}`
-      banners.push(`<g pointer-events="none"><rect x="74" y="${sy}" width="${sw}" height="22" rx="6" fill="#141a26" stroke="${ink}"/>`
-        + `<path d="${tail}Z" fill="#141a26"/><path d="${tail}" fill="none" stroke="${ink}"/>`
-        + `<rect x="74" y="${sy}" width="${sw}" height="22" rx="6" fill="${ink}24"/>`
-        + `<text x="${74 + sw / 2}" y="${sy + 15}" text-anchor="middle" font-size="11.5" font-weight="700" fill="${ink}">${x(cut(text, Math.floor(sw / 7)))}</text></g>`)
+    const news = (ink: string, text: string) => {
+      band(ink, `<text x="${w / 2}" y="${y + 15}" text-anchor="middle" font-size="11.5" font-weight="700" fill="${ink}">${x(cut(text, Math.floor((w - 32) / 7)))}</text>`)
       said.push(text)
     }
-    if (a.levelUp) shout('#ffcf3f', `✨ LEVEL UP! Lv ${levelOf(st?.xp ?? 0)} ✨`)
-    const fresh = a.badge === undefined ? undefined : BADGES[a.badge]
-    if (fresh) shout(GOLD, `🏆 ${fresh.icon} ${fresh.name} unlocked!`)
-
-    // The boss: a failing test run, until the tests pass.
+    // The status line: always there, so the card keeps its height. The boss while it stands, else the potion at
+    // work, else a level-up or a new badge while they're new, else how far the next level is.
     const boss = home.boss
+    const fresh = a.badge === undefined ? undefined : BADGES[a.badge]
+    const lv = levelOf(st?.xp ?? 0)
     if (boss) {
       const look = rts.boss
       const fails = Number(boss.fails) || 0 // a report is read as it is: only a number is drawn
       const score = `×${fails} · ${span(now - boss.since)}`
-      hot(8, y, w - 16, 22, `${cut(boss.cmd, 40)} has failed ${fails} time${fails === 1 ? '' : 's'} in a row. The boss falls when the tests pass, and drops loot.`, `${look.icon} Boss: ${look.name}`, span(now - boss.since))
+      hot(8, y, w - 16, 22, `${cut(boss.cmd, 40)} failed ${fails}× in a row. Pass the tests to slay it.`, `${look.icon} Boss: ${look.name}`, span(now - boss.since))
       band('#ff4d4d', `<text x="16" y="${y + 15}" font-size="11.5" fill="#ffd9d9"><tspan font-weight="700" fill="#ff6b6b">${look.icon} ${look.name}</tspan> ${x(cut(boss.cmd, Math.max(8, 26 - look.name.length)))}</text>`
         + `<text x="${w - 16}" y="${y + 15}" text-anchor="end" font-size="11" fill="#ff9c9c">${score}</text>`)
       said.push(`Boss ${boss.cmd} ${score}`)
+    } else if (a.compacting) news('#4cd964', '🧪 Glug, glug… compacting the chat.')
+    else if (a.levelUp && fresh) news('#ffcf3f', `✨ Lv ${lv} · ${fresh.icon} ${fresh.name} unlocked!`)
+    else if (a.levelUp) news('#ffcf3f', `✨ LEVEL UP! Lv ${lv} ✨`)
+    else if (fresh) news(GOLD, `🏆 ${fresh.icon} ${fresh.name} unlocked!`)
+    else {
+      // The experience bar: how far this level is done, a strip as the quests' is.
+      const from = (lv - 1) * (lv - 1) * 10_000, to = lv * lv * 10_000 // levelOf's thresholds
+      const xp = st?.xp ?? 0
+      const done = Math.min(1, Math.max(0, (xp - from) / (to - from)))
+      const bx = 34, bw = w - PAD - 40 - bx // the label is short: the bar starts close by it
+      out.push(`<text x="14" y="${y + 14}" font-size="9" letter-spacing="1.2" fill="${FAINT}">XP</text>`
+        + `<rect x="${bx}" y="${y + 8}" width="${bw}" height="6" rx="3" fill="#ffffff1c"/>`
+        + (done > 0 ? `<rect x="${bx}" y="${y + 8}" width="${Math.max(6, Math.round(bw * done))}" height="6" rx="3" fill="#5ac8fa"/>` : '')
+        + `<text x="${w - PAD}" y="${y + 15}" text-anchor="end" font-size="11" font-weight="700" fill="${INK}">${Math.floor(done * 100)}%</text>`)
+      hot(8, y + 2, w - 16, 18, `${Math.max(0, to - xp).toLocaleString('en-US')} XP to Lv ${lv + 1}.`, `⭐ Lv ${lv}: ${Math.floor(done * 100)}%`)
+      y += 27
     }
 
     // The bars: health is the context left, stamina and mana the usage limits left.
@@ -189,12 +206,6 @@ export function sheetSvg(a: SheetArgs) {
       hot(8, y - 4, w - 16, 20, explain(b.key, st ?? {}, now, busy), `${b.icon} ${BAR_NAME[b.key]}${b.tag ? ` ${b.tag}` : ''} ${left}%`)
       said.push(`${BAR_NAME[b.key].toLowerCase()} ${left}%${b.tag ? ` ${b.tag}` : ''}`)
       y += 20
-      if (b.key !== 'hp') continue
-      if (!a.compacting) continue
-      const glug = '🧪 Glug, glug… compacting the chat.'
-      out.push(`<text x="32" y="${y + 6}" font-size="10.5" fill="#4cd964">${glug}</text>`)
-      said.push(glug)
-      y += 16
     }
 
     // The loot: each finished helper's report (and each fallen boss) in a slot, read by hovering it; a new one's slot is lit.
@@ -205,7 +216,7 @@ export function sheetSvg(a: SheetArgs) {
       rule(y + 2)
       y += 12
       out.push(`<text x="14" y="${y + 15}" font-size="9" letter-spacing="1.2" fill="${FAINT}">LOOT</text>`)
-      hot(8, y, 50, 22, 'What finished helpers (subagents) brought back, and what fallen bosses dropped. Each slot is one report.', '🎒 Loot')
+      hot(8, y, 50, 22, 'Reports from finished helpers and fallen bosses.', '🎒 Loot')
       for (let i = 0; i < 8; i++) {
         const it = items[i]
         const sx = 62 + i * 25
@@ -230,33 +241,58 @@ export function sheetSvg(a: SheetArgs) {
         const cx = 73 + i * step
         out.push(`<circle cx="${cx}" cy="${y + 11}" r="10.5" fill="${has ? `${GOLD}26` : 'none'}" stroke="${has ? GOLD : '#ffffff26'}"${has ? '' : ' stroke-dasharray="2 3"'}/>`
           + `<text x="${cx}" y="${y + 15}" text-anchor="middle" font-size="11.5"${has ? '' : ' opacity=".22"'}>${b.icon}</text>`)
-        hot(cx - 12, y - 1, 24, 24, has ? `${b.how}.` : `Not held yet. How it is earned: ${b.how}.`, `${has ? b.icon : '🔒'} ${b.name}`)
+        hot(cx - 12, y - 1, 24, 24, has ? `${b.how}.` : `Locked: ${b.how}.`, `${has ? b.icon : '🔒'} ${b.name}`)
       })
       const mine = all.filter(([id]) => held.includes(id)).map(([, b]) => b.name)
       if (mine.length > 0) said.push(`badges: ${mine.join(', ')}`)
       y += 30
     }
 
-    // The quest log: the main agent's to-do list as a strip, and the quest it is on.
-    const qs = a.medium ? [] : home.quests ?? []
-    if (qs.length > 0) {
+    // The quest log: the main agent's to-do list as a strip, and the quest it is on. Always two rows on a full card,
+    // so the card keeps its height as quests come and go.
+    const qs = home.quests ?? []
+    if (!a.medium) {
       const done = qs.filter(q => q.status === 'completed').length
       const on = qs.find(q => q.status === 'in_progress')
-      const seg = Math.max(3, Math.min(20, (w - PAD - 40 - 62) / qs.length))
+      // No quests: an unlit strip, as the loot's empty slots are.
+      const strip = qs.length > 0 ? qs : Array.from({ length: 10 }, () => ({ status: 'none' }))
+      const seg = Math.max(3, Math.min(20, (w - PAD - 40 - 62) / strip.length))
       const top = y
       out.push(`<text x="14" y="${y + 9}" font-size="9" letter-spacing="1.2" fill="${FAINT}">QUESTS</text>`
-        + qs.map((q, i) => `<rect x="${62 + i * seg}" y="${y + 2}" width="${Math.max(1.5, seg - 3)}" height="6" rx="3" fill="${q.status === 'completed' ? '#4cd964' : q.status === 'in_progress' ? '#ffcf3f' : '#ffffff1c'}"/>`).join('')
-        + `<text x="${w - PAD}" y="${y + 10}" text-anchor="end" font-size="11" font-weight="700" fill="${done === qs.length ? '#4cd964' : INK}">${done}/${qs.length}</text>`)
+        + strip.map((q, i) => `<rect x="${62 + i * seg}" y="${y + 2}" width="${Math.max(1.5, seg - 3)}" height="6" rx="3" fill="${q.status === 'completed' ? '#4cd964' : q.status === 'in_progress' ? '#ffcf3f' : '#ffffff1c'}"/>`).join('')
+        + (qs.length === 0 ? '' : `<text x="${w - PAD}" y="${y + 10}" text-anchor="end" font-size="11" font-weight="700" fill="${done === qs.length ? '#4cd964' : INK}">${done}/${qs.length}</text>`))
       y += 16
-      if (on) {
-        out.push(`<text x="14" y="${y + 9}" font-size="11" fill="${DIM}">▶ ${x(cut(on.text, chars))}</text>`)
-        y += 16
+      // Git and the artifacts first, as slots; then the quest it is on, else the next one. With none, the row stays.
+      let tx = 14
+      // Their notes go on top of the quests' own, which spans the row: pushed after it.
+      const slotHots: Hot[] = []
+      if (a.slots) {
+        const slotAt = (inner: string) => {
+          out.push(`<rect x="${tx}" y="${y - 2}" width="18" height="16" rx="4" fill="#ffffff0b" stroke="#ffffff22"/>${inner}`)
+          tx += 21
+        }
+        const j = home.journal
+        if (j) {
+          const [title = '', ...lines] = gitDetails(j, at => span(now - at))
+          slotHots.push({ x: tx - 1, y: y - 3, w: 20, height: 18, title: cut(`🌿 ${title}`, chars), lines: lines.map(l => cut(l, chars)) })
+          slotAt(`<g transform="translate(${tx + 9} ${y + 6}) scale(.62) translate(-11.25 -10)" fill="none" stroke="${gitColor(j)}" stroke-width="1.8" stroke-linecap="round"><path d="M8 7v6M14.5 9c0 2.6-6.5 1.2-6.5 4"/><circle cx="8" cy="5.2" r="1.8"/><circle cx="8" cy="14.8" r="1.8"/><circle cx="14.5" cy="7.2" r="1.8"/></g>`)
+        }
+        for (const art of (home.artifacts ?? []).filter(x => ARTIFACT_LINK.test(x.url)).slice(0, 5)) {
+          const by = art.by === 'main' ? 'Claude' : home.villagers.find(one => one.id === art.by)?.label || 'a helper'
+          slotHots.push({ x: tx - 1, y: y - 3, w: 20, height: 18, title: cut(`🏺 ${art.title}`, chars - 8), age: `${span(now - art.at)} ago`, lines: [`By ${cut(by, 20)}. Click to open.`], href: art.url })
+          slotAt(`<text x="${tx + 9}" y="${y + 10}" text-anchor="middle" font-size="10">🏺</text>`)
+        }
+        if (tx > 14) tx += 3
       }
+      const next = on ?? qs.find(q => q.status === 'pending')
+      if (next) out.push(`<text x="${tx}" y="${y + 9}" font-size="11" fill="${DIM}">${next === on ? '▶' : '○'} ${x(cut(next.text, chars - Math.round((tx - 14) / 6.5)))}</text>`)
+      y += 16
       const mark = { completed: '✓', in_progress: '▶', pending: '○' }
-      const rows = qs.slice(0, 6).map(q => cut(`${mark[q.status]} ${q.text}`, chars))
-      if (qs.length > 6) rows.push(`… and ${qs.length - 6} more`)
-      hots.push({ x: 8, y: top - 3, w: w - 16, height: y - top + 2, title: `📋 Quests ${done}/${qs.length}`, lines: rows })
-      said.push(`quests ${done}/${qs.length}${on ? ` ▶ ${on.text}` : ''}`)
+      const rows = qs.slice(-10).map(q => cut(`${mark[q.status]} ${q.text}`, chars))
+      if (qs.length > 0) hots.push({ x: 8, y: top - 3, w: w - 16, height: y - top + 2, title: `📋 Quests ${done}/${qs.length}`, lines: rows })
+      else hots.push({ x: 8, y: top - 3, w: w - 16, height: y - top + 2, title: '📋 Quests', lines: ["Claude's to-do list, when it plans in steps."] })
+      hots.push(...slotHots)
+      if (qs.length > 0) said.push(`quests ${done}/${qs.length}${on ? ` ▶ ${on.text}` : ''}`)
       y += 2
     }
     rule(y + 2)
@@ -268,7 +304,7 @@ export function sheetSvg(a: SheetArgs) {
   for (const v of home.villagers) {
     const main = v.id === 'main'
     if (!main && !basic && !a.medium) {
-      helpers.push(v)
+      if (!a.noHelpers) helpers.push(v)
       continue
     }
     const at = where(v)
@@ -327,7 +363,7 @@ export function sheetSvg(a: SheetArgs) {
       + t.lines.map((l, j) => `<text x="16" y="${ny + (t.title ? 33 : 18) + j * 14}" font-size="11" fill="#cfd5df">${x(l)}</text>`).join('')
       + '</g>'
   })
-  const css = `.n{visibility:hidden;pointer-events:none}.h{fill:#fff;fill-opacity:0}.h:hover{fill-opacity:.07}${hots.map((_, i) => `#h${i}:hover~#n${i}`).join(',')}{visibility:visible}`
+  const css = `.n{visibility:hidden;pointer-events:none}.h{fill:#fff;fill-opacity:0}.h:hover{fill-opacity:.07}${hots.map((t, i) => (t.href ? `a:has(#h${i}:hover)~#n${i}` : `#h${i}:hover~#n${i}`)).join(',')}{visibility:visible}`
   const head = (height: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${height}" viewBox="0 0 ${w} ${height}" font-family="Segoe UI, system-ui, sans-serif">`
   const edge = `fill="url(#sheet-bg)" stroke="${a.lit ? '#ffffff' : color}" stroke-opacity="${a.lit ? '.95' : '.75'}"${a.lit ? ' stroke-width="2"' : ''}`
   // Split, the card is open at the bottom: its sides run down into the line the pane draws under it.
@@ -339,8 +375,10 @@ export function sheetSvg(a: SheetArgs) {
     + (hots.length > 0 ? `<style>${css}</style>` : '')
     + card
     + out.join('') + (a.split ? '' : small.join(''))
-    + banners.join('')
-    + hots.map((t, i) => `<rect id="h${i}" class="h" x="${t.x}" y="${t.y}" width="${t.w}" height="${t.height}" rx="5"/>`).join('')
+    + hots.map((t, i) => {
+      const r = `<rect id="h${i}" class="h" x="${t.x}" y="${t.y}" width="${t.w}" height="${t.height}" rx="5"/>`
+      return t.href ? `<a href="${x(t.href)}" target="_blank" rel="noopener noreferrer">${r}</a>` : r
+    }).join('')
     + notes.join('')
     + '</svg>'
   const helperCards = a.split && small.length > 0 ? { svg: `${head(under)}${small.join('')}</svg>`, height: under } : undefined

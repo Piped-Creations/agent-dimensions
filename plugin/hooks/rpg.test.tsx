@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
 import type { House, Stats } from '../types'
@@ -259,7 +259,7 @@ test('with no 5-hour limit, stamina is the 7-day limit, shown once', async ($, o
   expect(bars({ week: 12 }).map(b => [b.key, b.left, b.tag])).toEqual([['hp', 100, undefined], ['fo', 0, undefined], ['sta', 88, '7d']])
   // Before any reading, the three bars still show: health full, focus and stamina empty.
   expect(bars({}).map(b => [b.key, b.left])).toEqual([['hp', 100], ['fo', 0], ['sta', 0]])
-  expect(explain('sta', { week: 12, weekResets: new Date(3 * 3600_000).toISOString() }, 0)).toMatch(/7-day usage limit \(your account reports no 5-hour limit\).*refills in 3h/)
+  expect(explain('sta', { week: 12, weekResets: new Date(3 * 3600_000).toISOString() }, 0)).toMatch(/7-day usage limit.*Refills in 3h/)
 
   seed(on, [house('s1', { ctxUsed: 10, week: 12 })])
   const ui = await $.ui.mount(PANE)
@@ -421,6 +421,57 @@ test('a helper the Agent tool starts walks to the hall under its task', async ($
   expect(report?.villagers.find(v => v.id === 'a1')).toMatchObject({ label: 'Find the bug', type: 'Explore', place: 'hall' })
 })
 
+test("a workflow's agents walk to the hall under their labels, and stay until they finish", async ($, on) => {
+  let report: House | undefined
+  on('session.start', () => ({ cwd: '/demo' }) as never)
+  on('command.register', () => ({ value: undefined }) as never)
+  on('session.id', () => ({ value: 'own' }) as never)
+  on('env.get', () => ({ value: '/home/t' }) as never)
+  on('fs.write', (_, e) => { report = JSON.parse((e as { text: string }).text) as House; return { value: undefined } as never })
+  on('ui.open', () => ({ value: undefined }) as never)
+  on('tool.call', () => ({ result: {}, text: 'ok', isError: false }) as never)
+  on('agent.spawn', () => ({ model: 'sonnet', agentId: 'w1' }) as never)
+  on('agent.list', () => ({ value: [] }) as never) // the list never names a workflow's agents
+  on('turn.complete', () => ({ text: '' }) as never)
+  const clock = mock.clock(on)
+  const settle = async () => { for (let i = 0; i < 80; i++) await Promise.resolve() }
+
+  await $.session.start({ cwd: '/demo', source: 'startup' } as never)
+  await $.agent.spawn({ tool_use_id: 'wf', prompt: 'Fix it.', description: 'impl #133', subagentType: 'general-purpose', workflow: { runId: 'wf_1', agentIndex: 1 } } as never)
+  await settle()
+  expect(report?.villagers.find(v => v.id === 'w1')).toMatchObject({ label: 'impl #133', place: 'hall' })
+
+  await $.tool.call({ tool: 'Edit', file_path: '/demo/a.ts', old_string: 'a', new_string: 'b', agentId: 'w1' } as never)
+  await clock.advance(2500) // a prune runs, and keeps it
+  expect(report?.villagers.find(v => v.id === 'w1')).toBeDefined()
+
+  await $.turn.complete({ answer: 'Fixed.', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer', agentId: 'w1' } as never)
+  await settle()
+  expect(report?.villagers.find(v => v.id === 'w1')).toBeUndefined()
+})
+
+test("a page published through the artifacts server joins the session's artifacts, under the title it answers", async ($, on) => {
+  let report: House | undefined
+  on('session.start', () => ({ cwd: '/demo' }) as never)
+  on('command.register', () => ({ value: undefined }) as never)
+  on('session.id', () => ({ value: 'own' }) as never)
+  on('env.get', () => ({ value: '/home/t' }) as never)
+  on('fs.write', (_, e) => { report = JSON.parse((e as { text: string }).text) as House; return { value: undefined } as never })
+  on('ui.open', () => ({ value: undefined }) as never)
+  on('classic.PostToolUse', () => ({}) as never)
+  const settle = async () => { for (let i = 0; i < 80; i++) await Promise.resolve() }
+  on('store.get', () => ({ value: undefined }) as never)
+  on('store.set', () => ({ value: undefined }) as never) // the publisher badge
+  const answer = (title: string, url: string) => [{ type: 'text', text: JSON.stringify({ slug: 's', title, url }) }]
+
+  await $.session.start({ cwd: '/demo', source: 'startup' } as never)
+  await $.classic.PostToolUse({ tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: '/demo/a.html' }] }, tool_use_id: 'p1', tool_response: answer('Batch review', 'https://claude.ai/artifact/Jc1') })
+  await $.classic.PostToolUse({ tool_name: 'mcp__claude-artifacts__edit_version', tool_input: { slug: 's2', edits: [] }, tool_use_id: 'p2', tool_response: answer('Action Center · Trident', 'https://claude.ai/artifact/Ac2') })
+  await $.classic.PostToolUse({ tool_name: 'mcp__claude-artifacts__read_artifact', tool_input: { slug: 's3' }, tool_use_id: 'p3', tool_response: answer('Only read', 'https://claude.ai/artifact/Rd3') })
+  await settle()
+  expect(report?.artifacts?.map(a => [a.title, a.url])).toEqual([['Action Center · Trident', 'https://claude.ai/artifact/Ac2'], ['Batch review', 'https://claude.ai/artifact/Jc1']])
+})
+
 test('the boss stands by its session on the map and on its card', async ($, on) => {
   const fighting = house('s1', { usd: 1 }, { boss: { cmd: 'npm test', fails: 3, since: Date.now() - 240_000 } })
   const rts = fixture('medieval')
@@ -560,9 +611,9 @@ test('focus is the cache\'s warmth: it drains while a session sits idle, and hol
   expect(focusOf(undefined, 0, false)).toBeUndefined()
   // Its bar comes after health; its note says when the cache runs out.
   expect(bars({ ctxUsed: 10, focus: f, week: 12 }, 1_150_000).map(b => [b.key, b.left])).toEqual([['hp', 90], ['fo', 45], ['sta', 88]])
-  expect(explain('fo', { focus: f }, 1_180_000)).toMatch(/90% of its last replies.*about 5 minutes.*expires in 2m/)
-  expect(explain('fo', { focus: f }, 9_000_000)).toMatch(/has expired/)
-  expect(explain('fo', { focus: { ...f, ttl: 3_600_000 } }, 1_180_000, true)).toMatch(/an hour.*holding/)
+  expect(explain('fo', { focus: f }, 1_180_000)).toMatch(/90% of recent replies.*5 min.*Expires in 2m/)
+  expect(explain('fo', { focus: f }, 9_000_000)).toMatch(/Expired/)
+  expect(explain('fo', { focus: { ...f, ttl: 3_600_000 } }, 1_180_000, true)).toMatch(/an hour.*Holding/)
 
   // On a card: a violet bar on medium and full cards, "cold" once drained.
   const now = Date.now()

@@ -213,24 +213,23 @@ export function bars(st: Stats, now = Date.now(), busy = false): Bar[] {
 export function explain(key: Bar['key'] | 'gold', st: Stats, now: number, busy = false) {
   const resets = (iso: string | undefined) => {
     const at = iso ? Date.parse(iso) : NaN
-    return at > now ? ` It refills in ${span(at - now)}.` : ''
+    return at > now ? ` Refills in ${span(at - now)}.` : ''
   }
   if (key === 'hp') {
     const end = st.ctxWindow ? Math.min(st.ctxWindow, st.ctxLimit ?? st.ctxWindow) : undefined
-    const used = st.ctxTokens !== undefined && end ? ` ${kilo(st.ctxTokens)} of ${kilo(end)} tokens used.` : ''
-    return `Health is the room left in Claude's memory of this chat (its context).${used} ${st.ctxLimit !== undefined ? 'At 0 auto-compact turns older messages into a summary.' : 'Auto-compact is off or unknown here, so compact before it runs out.'} The potion on your own card compacts now.`
+    const used = st.ctxTokens !== undefined && end ? ` ${kilo(st.ctxTokens)} of ${kilo(end)} used.` : ''
+    return `Context left in this chat.${used} ${st.ctxLimit !== undefined ? 'Auto-compacts at 0.' : 'Compact before it runs out.'}`
   }
   if (key === 'fo') {
     const f = st.focus
-    const life = f && f.ttl > 300_000 ? 'an hour' : 'about 5 minutes'
+    const life = f && f.ttl > 300_000 ? 'an hour' : '5 min'
     const left = f ? f.at + f.ttl - now : 0
-    const when = !f ? '' : busy ? ' Claude is at work now, so it is holding.' : left > 0 ? ` It expires in ${span(left)}.` : ' It has expired: the next turn starts cold, and warms it again.'
-    return `Focus is how much of Claude's recent work came from its cache (cheap and fast)${f ? `: ${f.hit}% of its last replies` : ''}. It drains while the session sits idle (the cache expires ${life} after the last reply) and drops after a resume or a compaction.${when} Keep working and it refills.`
+    const when = !f ? '' : busy ? ' Holding while Claude works.' : left > 0 ? ` Expires in ${span(left)}.` : ' Expired: the next turn starts cold.'
+    return `${f ? `${f.hit}% of recent replies` : 'Recent work'} came from cache (cheap, fast). The cache lasts ${life}.${when}`
   }
-  if (key === 'gold') return 'Gold is what this session has cost since it was last started or resumed: an estimate at API prices, not a bill.'
+  if (key === 'gold') return 'Estimated cost since this session started or resumed, at API prices. Not a bill.'
   const weekly = key === 'mp' || st.fiveHour === undefined
-  const why = key === 'sta' && weekly ? ' (your account reports no 5-hour limit)' : ''
-  return `${key === 'mp' ? 'Mana' : 'Stamina'} is what is left of your ${weekly ? '7-day' : '5-hour'} usage limit${why}, shared by all your sessions.${resets(weekly ? st.weekResets : st.fiveHourResets)}`
+  return `${weekly ? '7-day' : '5-hour'} usage limit left, shared by all sessions.${resets(weekly ? st.weekResets : st.fiveHourResets)}`
 }
 
 /** The guide: what everything on a card means, for someone new to it. */
