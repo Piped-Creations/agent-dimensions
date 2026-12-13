@@ -21,7 +21,7 @@ export function actionRow(ui: Pick<Elements['terminal'], 'Box' | 'Button' | 'Mar
     return (
       <Markdown
         key={key}
-        text={actions.map(a => (a.on ? `**[${a.label}](${HREF}${a.id})**` : `[${a.label}](${HREF}${a.id})`)).join(' · ')}
+        text={actions.map(a => (a.on ? '**[' + a.label + '](' + HREF + a.id + ')**' : '[' + a.label + '](' + HREF + a.id + ')')).join(' · ')}
         onLinkPress={async link => void (await actions.find(a => HREF + a.id === link.href)?.run())}
       />
     )

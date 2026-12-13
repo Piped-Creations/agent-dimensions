@@ -278,8 +278,8 @@ export function checkArt(kind: ArtKind, key: string, text: string, defIds: Reado
 
   // The outside: exactly this, so what is drawn is drawn at the size the rest expects.
   const box = root.attrs.get('viewBox')
-  if (`<svg xmlns="${root.attrs.get('xmlns')}"` !== SVG_OPEN || root.attrs.size !== 2 || box !== (kind === 'map' ? '0 0 1376 768' : '-40 -75 80 85')) {
-    return no(`it must open with ${SVG_OPEN} viewBox="${kind === 'map' ? '0 0 1376 768' : '-40 -75 80 85'}">, and nothing more`)
+  if ('<svg xmlns="' + root.attrs.get('xmlns') + '"' !== SVG_OPEN || root.attrs.size !== 2 || box !== (kind === 'map' ? '0 0 1376 768' : '-40 -75 80 85')) {
+    return no('it must open with ' + SVG_OPEN + ' viewBox="' + (kind === 'map' ? '0 0 1376 768' : '-40 -75 80 85') + '">, and nothing more')
   }
 
   const ids = new Map<string, Node>()
