@@ -430,16 +430,22 @@ test("a workflow's agents show under their labels, and stay until they finish", 
   on('fs.write', (_, e) => { report = JSON.parse((e as { text: string }).text) as House; return { value: undefined } as never })
   on('ui.open', () => ({ value: undefined }) as never)
   on('tool.call', () => ({ result: {}, text: 'ok', isError: false }) as never)
-  on('agent.spawn', () => ({ model: 'sonnet', agentId: 'w1' }) as never)
   on('agent.list', () => ({ value: [] }) as never) // the list never names a workflow's agents
+  // Its label is in the .meta.json beside its transcript, in its run's folder.
+  on('session.info', () => ({ value: { transcriptPath: '/home/t/.claude/projects/demo/own.jsonl' } }) as never)
+  on('fs.list', (_, e) => listed(e, String((e as { path?: string }).path).replace(/\\/g, '/').endsWith('own/subagents/workflows')
+    ? { value: [{ name: 'wf_1', kind: 'dir', size: 0, mtimeMs: 0, isLink: false }] } : { value: [] }))
+  on('fs.read', (_, e) => served(e, String((e as { path?: string }).path).replace(/\\/g, '/').endsWith('wf_1/agent-w1.meta.json')
+    ? { value: '{"agentType":"general-purpose","description":"impl #133"}' } : { deny: 'no such file' }))
   on('turn.complete', () => ({ text: '' }) as never)
   const clock = mock.clock(on)
-  const settle = async () => { for (let i = 0; i < 80; i++) await Promise.resolve() }
+  const settle = async () => { for (let i = 0; i < 400; i++) await Promise.resolve() }
 
   await $.session.start({ cwd: '/demo', source: 'startup' } as never)
-  await $.agent.spawn({ tool_use_id: 'wf', prompt: 'Fix it.', description: 'impl #133', subagentType: 'general-purpose', workflow: { runId: 'wf_1', agentIndex: 1 } } as never)
+  // No hook sees the spawn: the agent shows at its first tool call, under its label.
+  await $.tool.call({ tool: 'Edit', file_path: '/demo/a.ts', old_string: 'a', new_string: 'b', agentId: 'w1' } as never)
   await settle()
-  // The spawn passes through untouched: the agent shows at its first tool call, under the label it was asked for.
+  expect(report?.villagers.find(v => v.id === 'w1')).toMatchObject({ label: 'impl #133', place: 'hall' })
   await $.tool.call({ tool: 'Edit', file_path: '/demo/a.ts', old_string: 'a', new_string: 'b', agentId: 'w1' } as never)
   await settle()
   expect(report?.villagers.find(v => v.id === 'w1')).toMatchObject({ label: 'impl #133', place: 'workshop' })

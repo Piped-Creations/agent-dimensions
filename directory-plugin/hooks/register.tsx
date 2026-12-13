@@ -614,8 +614,8 @@ async function checkUpdate($: EngineInterface) {
 let onWindows = false
 
 /** Keeps the window on top of other windows, or not, and remembers which. Windows only. */
-async function pinWindow($: EngineInterface, on: boolean, waitS = 5) {
-  await $.store.set('onTop', on)
+async function pinWindow($: EngineInterface, keep: boolean, waitS = 5) {
+  await $.store.set('onTop', keep)
   win = undefined
   void waitS
   return `Keeping the window on top is in the full mod: ${FULL_URL}`
@@ -635,8 +635,8 @@ function viewerDir() {
 
 async function windowSettings($: EngineInterface) {
   if (win && Date.now() - win.at < WINDOW_EVERY_MS) return win
-  const [on, theme, chat, key, onTop] = await Promise.all(['window', 'theme', 'chat', 'key', 'onTop'].map(k => $.store.get(k).catch(() => undefined)))
-  win = { on: on === true, theme, chat, key, top: onTop !== false, at: Date.now() }
+  const [shown, theme, chat, key, onTop] = await Promise.all(['window', 'theme', 'chat', 'key', 'onTop'].map(k => $.store.get(k).catch(() => undefined)))
+  win = { on: shown === true, theme, chat, key, top: onTop !== false, at: Date.now() }
   // The map is in one place: when another session opens the window, this one's pane closes, once. /portal reopens it.
   if (win.on && !handedOff) {
     handedOff = true
@@ -888,17 +888,29 @@ function setQuests($: EngineInterface, next: typeof quests) {
 
 /** Helpers asked for by the Agent tool and not started yet: their task, for their label. */
 let briefs: { type: string; description: string }[] = []
-/** Workflow agents asked for (agent.spawn) and not seen yet: their label, for the first unknown agent to show up. */
-let spawning: { label: string; type: string; at: number }[] = []
+/** Agents looked up as a workflow's (see placeWorkflowAgent): each is looked for once. */
+const sought = new Set<string>()
 
-/** Places an agent no one has placed yet as the oldest workflow agent asked for, if one was asked for lately. */
-function takeSpawn(id: string) {
-  spawning = spawning.filter(s => Date.now() - s.at < 60_000)
-  const s = spawning.shift()
-  if (s === undefined) return false
-  workflowAgents.set(id, Date.now())
-  setPlace(id, 'hall', s.label, s.type)
-  return true
+/**
+ * An agent no hook placed: a workflow script's, which no Agent tool call names. Its label is in its `.meta.json`, beside
+ * its transcript under this session's subagents/workflows/<run>/. Placed in the hall under it; not found, left alone.
+ */
+async function placeWorkflowAgent($: EngineInterface, id: string) {
+  if (sought.has(id)) return
+  sought.add(id)
+  const dir = `${(await $.session.info()).transcriptPath.replace(/\.jsonl$/, '')}/subagents/workflows`
+  for (const run of await $.fs.list(dir).catch(() => [])) {
+    if (run.kind !== 'dir') continue
+    for (const name of [`agent-${id}`, id]) {
+      const meta: unknown = await $.fs.read(`${dir}/${run.name}/${name}.meta.json`).catch(() => undefined)
+      if (typeof meta !== 'string') continue
+      const label = /"description":"((?:[^"\\]|\\.)*)"/.exec(meta)?.[1]
+      workflowAgents.set(id, Date.now())
+      setPlace(id, 'hall', label ? (JSON.parse(`"${label}"`) as string) : 'workflow', 'workflow')
+      void publish($)
+      return
+    }
+  }
 }
 
 /**
@@ -1030,7 +1042,7 @@ export const register: Register = on => {
   on('session.end', async ($, e, next) => {
     villagers.clear()
     workflowAgents.clear()
-    spawning = []
+    sought.clear()
     villagers.set(MAIN, { id: MAIN, label: 'Claude', type: 'main', mode: 'idle', place: 'home', since: Date.now() })
     await publish($, true).catch(() => undefined)
     return next(e)
@@ -1042,19 +1054,9 @@ export const register: Register = on => {
     if (workflowAgents.has(e.agent_id)) return next(e) // placed already, with its workflow label
     const at = briefs.findIndex(b => b.type === e.agent_type)
     const brief = at >= 0 ? briefs.splice(at, 1)[0] : undefined
-    if (brief === undefined && takeSpawn(e.agent_id)) {
-      void publish($)
-      return next(e)
-    }
+    if (brief === undefined) void placeWorkflowAgent($, e.agent_id) // a workflow's agent gets its label from its .meta.json
     setPlace(e.agent_id, 'hall', brief?.description || e.agent_type, e.agent_type)
     void publish($)
-    return next(e)
-  })
-
-  // A workflow script's agent() starts an agent: no Agent tool call or list row names it, so its label is kept for
-  // the first unknown agent to start or call a tool. The spawn itself passes on as it came.
-  on('agent.spawn', async ($, e, next) => {
-    if (e.workflow !== undefined) spawning = [...spawning, { label: e.description || e.subagentType || 'workflow', type: e.subagentType || 'workflow', at: Date.now() }].slice(-20)
     return next(e)
   })
 
@@ -1072,7 +1074,7 @@ export const register: Register = on => {
   on('tool.call', async ($, e, next) => {
     const id = e.agentId ?? MAIN
     if (workflowAgents.has(id)) workflowAgents.set(id, Date.now())
-    else if (id !== MAIN && !villagers.has(id) && takeSpawn(id)) void publish($)
+    else if (id !== MAIN && !villagers.has(id)) void placeWorkflowAgent($, id)
     const v = villagers.get(id)
     if (v !== undefined) {
       const place = placeOf(String(e.tool))
