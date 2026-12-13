@@ -1,0 +1,15 @@
+{
+  "name": "Tribe",
+  "author": "Piped Creations",
+  "areas": {
+    "read": { "name": "Painted cave", "icon": "🎨", "x": 255, "y": 312, "rx": 110, "ry": 52 },
+    "edit": { "name": "Fields", "icon": "🌾", "x": 270, "y": 608, "rx": 130, "ry": 52 },
+    "run": { "name": "Fire pit", "icon": "🔥", "x": 670, "y": 512, "rx": 100, "ry": 50 },
+    "web": { "name": "River landing", "icon": "🎣", "x": 1060, "y": 604, "rx": 105, "ry": 50 },
+    "plan": { "name": "Council stones", "icon": "🗿", "x": 690, "y": 220, "rx": 90, "ry": 44 },
+    "idle": { "name": "Huts", "icon": "💤", "x": 1110, "y": 316, "rx": 110, "ry": 50 }
+  },
+  "team": ["#be5c43", "#4e94b0", "#668c49", "#d8aa49", "#92719f", "#539e8d"],
+  "portal": ["#ff7a3d", "#ffc857", "#a3d977", "#28421f"],
+  "boss": { "name": "Mammoth", "icon": "🦣" }
+}

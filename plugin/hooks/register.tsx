@@ -3,12 +3,16 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { House, Mode, Place, Stats, Villager } from '../types'
 import { BADGE_MS, CARD, LEVEL_UP_MS, MAIN, partyCard, REPORT_MS } from './cards'
+import type { CardActs } from './cards'
 import { actionRow, LINKS } from './actions'
 import { COL_PX, paneLayout, ROW_PX } from './layout'
-import { journalOf } from './journal'
+import { readStatus } from './journal'
+import type { Journal } from './journal'
 import { menuBar } from './menu'
-import { answered, LONG_TURN_MS, NOTIFIES, notify, notifyMode } from './notify'
-import { audible, LAYOUTS, readSettings, soundMode } from './settings'
+import { GAP_MS, LONG_TURN_MS, NOTIFIES, notifyMode, raised } from './notify'
+import type { Note } from './notify'
+import { audible, LAYOUTS, SETTING_KEYS, settingsOf, soundMode } from './settings'
+import type { Settings } from './settings'
 import type { LayoutMode } from './settings'
 import { drawTown, encode, layout, stepWalkers, syncWalkers } from './town'
 import type { Canvas, Layout, Walker } from './town'
@@ -22,8 +26,12 @@ import type { Chat, Say } from './say'
 import { HIDDEN_MS, INTRO_MS, PORTAL_MS, portalSvg } from './portal'
 import { MAP_H, MAP_W, rtsOverlay } from './rts'
 import { dimensions, loadArt, loadDimensions, ownFolder, problemLines, soundOf } from './dimensions'
-import { due, latestOf, LATEST, updateOf, type Checked } from './update'
+import type { Disk } from './dimensions'
+import { due, latestOf, updateOf, type Checked } from './update'
+// @full
 import { buildOf, dimFile, dimJs, dimsJs, launch, launchPlan, PAGE_FILES, pin, stateJs, watchTitle, WINDOW_DIMS, WINDOW_STATE, windowHouses, writerStep } from './window'
+// @end
+// @lite: import { buildOf, dimFile, dimJs, dimsJs, launchPlan, PAGE_FILES, stateJs, WINDOW_DIMS, WINDOW_STATE, windowHouses, writerStep } from './window'
 import type { Writer } from './window'
 
 // ===========================================================================
@@ -35,6 +43,29 @@ const POST = new Set(['WebSearch', 'WebFetch', 'ListMcpResourcesTool', 'ReadMcpR
 const HALL = new Set([
   'Agent', 'Task', 'TodoWrite', 'AskUserQuestion', 'Skill', 'EnterPlanMode', 'ExitPlanMode', 'SendMessage', 'Workflow', 'ToolSearch',
 ])
+
+/** The reads dimensions.ts makes, through this session's `$`. */
+function diskOf($: EngineInterface): Disk {
+  return {
+    root: $.plugin.root,
+    list: path => $.fs.list(path),
+    text: (path, length) => $.fs.read(path, { length }).then(String, () => undefined),
+    bytes: (path, length) => $.fs.read(path, { as: 'bytes', length }).then(r => r.base64, () => undefined),
+  }
+}
+
+/** What the cards do (see cards.tsx), through this session's `$`. */
+function cardActs($: EngineInterface): CardActs {
+  return {
+    messages: () => $.session.messages(),
+    submit: text => $.prompt.submit({ text, asUser: true }),
+    send: (sessionId, text) => $.session.send({ to: { sessionId }, text }),
+    toast: text => void $.ui.toast(text),
+    compact: () => $.session.compact(),
+    ask: (question, options, header) => $.ui.ask(question, { options, header }),
+    redraw: () => $.ui.invalidate('ui.render'),
+  }
+}
 
 function placeOf(tool: string): Place {
   if (LIBRARY.has(tool)) return 'library'
@@ -48,6 +79,7 @@ function modeOf(place: Place): Mode {
   return place === 'home' ? 'idle' : place === 'library' || place === 'post' ? 'research' : 'work'
 }
 
+// @lite: const FULL_URL = 'https://github.com/Piped-Creations/agent-dimensions'
 const REDRAW_MS = 2_000
 const SVG_MAX = 130_000 // the desktop's limit on an SVG's source is 131072 characters
 let lastRedraw = 0
@@ -265,6 +297,30 @@ let journalAt = 0
 let looking = false
 const JOURNAL_MS = 10_000
 
+const roots = new Map<string, { root: string; worktree?: string }>()
+
+/** The journal of the Git folder holding `dir` (see journal.ts); undefined where there is none, or no git. */
+async function journalOf($: EngineInterface, dir: string): Promise<Journal | undefined> {
+  // Each read takes no locks: agents commit while it looks.
+  const out = (r: { exitCode: number; stdout: string }) => (r.exitCode === 0 ? r.stdout : undefined)
+  try {
+    let at = roots.get(dir)
+    if (!at) {
+      const [root = '', gitDir = ''] = (out(await $.process.run(['git', '--no-optional-locks', 'rev-parse', '--show-toplevel', '--git-dir'], { cwd: dir, timeoutMs: 10_000 })) ?? '').trim().split(/\r?\n/)
+      if (!root) return undefined
+      at = { root, worktree: gitDir.match(/\/worktrees\/([^/]+)$/)?.[1] } // a linked worktree's own folder in the repository
+      roots.set(dir, at)
+    }
+    const text = out(await $.process.run(['git', '--no-optional-locks', 'status', '--porcelain=v2', '--branch'], { cwd: at.root, timeoutMs: 10_000 }))
+    const found = text === undefined ? undefined : readStatus(text, at.root)
+    if (!found) return undefined
+    const [time, subject] = (out(await $.process.run(['git', '--no-optional-locks', 'log', '-1', '--format=%ct%n%s'], { cwd: at.root, timeoutMs: 10_000 })) ?? '').split(/\r?\n/) // none in a new repository
+    return { ...found, worktree: at.worktree, last: subject ? { text: subject.slice(0, 80), at: Number(time) * 1000 } : undefined }
+  } catch {
+    return undefined // no git here, or it took too long
+  }
+}
+
 /** Reads the journal again: at most every JOURNAL_MS, one look at a time. */
 async function readJournal($: EngineInterface) {
   if (me === undefined || looking || Date.now() - journalAt < JOURNAL_MS) return
@@ -278,6 +334,28 @@ async function readJournal($: EngineInterface) {
     journalAt = Date.now()
     looking = false
   }
+}
+
+/** Every setting, read together. Not cached: the store is shared, and another session may have changed one. */
+async function readSettings($: EngineInterface): Promise<Settings> {
+  return settingsOf(await Promise.all(SETTING_KEYS.map(k => $.store.get(k).catch(() => undefined))))
+}
+
+// System notifications (see notify.ts): one for this session, in place of its last.
+let lastNote = 0
+async function notify($: EngineInterface, kind: Note, title: string, text: string) {
+  if (!raised(notifyMode(await $.store.get('notify').catch(() => undefined)), kind)) return
+  const now = Date.now()
+  if (kind !== 'needs') {
+    if (now - lastNote < GAP_MS) return
+    lastNote = now
+  }
+  await $.ui.notify(text, { title, key: `${await $.session.id()}:${kind === 'needs' ? 'needs' : 'news'}` }).catch(() => undefined)
+}
+
+/** The person answered: takes the waiting notification back. */
+async function answered($: EngineInterface) {
+  await $.ui.cancelNotify(`${await $.session.id()}:needs`).catch(() => undefined)
 }
 
 // For the notifications: when the main agent's turn began, whether its low health has been said, and who is asking.
@@ -321,14 +399,17 @@ async function sound($: EngineInterface, kind: Sound) {
   if (!audible(soundMode(await $.store.get('sound').catch(() => undefined)), kind)) return
   const theme = await themeNow($)
   // The maps have their own sounds; the pixel towns share the classic ones.
-  await loadDimensions($, home)
-  const { file: path, clip } = await soundOf($, theme, kind)
+  await loadDimensions(diskOf($), home)
+  const { file: path, clip } = await soundOf(diskOf($), theme, kind)
+  // @full
   // The engine has no player on Windows, so play the WAV through PowerShell there.
   if ((await $.session.info().catch(() => undefined))?.platform === 'windows') {
     // The command is fixed text; the sound's file comes in as AD_SOUND.
     await $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', '(New-Object Media.SoundPlayer $env:AD_SOUND).PlaySync()'], { env: { AD_SOUND: path.replace(/\//g, '\\') } }).catch(() => undefined)
     return
   }
+  // @end
+  // @lite: void path
   await $.audio.play(clip, { gain: 0.6 }).catch(() => undefined)
 }
 
@@ -439,6 +520,7 @@ function nameOf(cwd: string, fallback: string) {
   return cwd.replace(/\\/g, '/').split('/').filter(Boolean).pop() ?? fallback
 }
 
+// @full
 /** Session ids of every running Claude process, from their command lines (Windows). */
 async function runningSessions($: EngineInterface): Promise<Set<string>> {
   if ((await $.env.get('OS')) !== 'Windows_NT') return new Set()
@@ -452,12 +534,16 @@ async function runningSessions($: EngineInterface): Promise<Set<string>> {
   for (const m of (r?.stdout ?? '').matchAll(/(?:--session-id|--resume|-r)[ =]+([0-9a-f]{8}-[0-9a-f-]{27})/gi)) ids.add(m[1]!.toLowerCase())
   return ids
 }
+// @end
 
 /** Every open or recently active Claude session, from its transcript, mod or not. */
 async function scanTranscripts($: EngineInterface) {
   if (home === '') return
   const root = `${home}/.claude/projects`
+  // @full
   const alive = await runningSessions($)
+  // @end
+  // @lite: const alive = new Set<string>() // the directory's copy looks at no other process: a transcript's age says it all
   const now = Date.now()
   const found: House[] = []
   for (const project of await $.fs.list(root).catch(() => [])) {
@@ -509,11 +595,7 @@ async function pruneReports($: EngineInterface) {
     .filter(f => f.kind === 'file' && REPORT_FILE.test(f.name) && now - f.mtimeMs > KEEP_MS && f.name !== `${me?.id}.json`)
     .slice(0, 100)
     .map(f => `${villageDir()}/${f.name}`)
-  if (old.length === 0) return
-  // The commands are fixed text; the files come in as AD_FILES, a line each.
-  const init = { env: { AD_FILES: old.join('\n') }, timeoutMs: 15_000 }
-  if ((await $.env.get('OS')) === 'Windows_NT') await $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', 'Remove-Item -LiteralPath ($env:AD_FILES -split "`n")'], init).catch(() => undefined)
-  else await $.process.run(['sh', '-c', 'printf "%s\\n" "$AD_FILES" | while IFS= read -r f; do rm -f -- "$f"; done'], init).catch(() => undefined)
+  for (const file of old) await $.fs.remove(file).catch(() => undefined)
 }
 
 // ===========================================================================
@@ -545,7 +627,7 @@ async function checkUpdate($: EngineInterface) {
   if (due(last, now)) {
     // Kept before the answer, so sessions starting together ask once; a failed check waits a day too.
     await $.store.set('updateCheck', { ...last, at: now })
-    const r = await $.http.fetch(LATEST, { headers: { accept: 'application/json' } }).catch(() => undefined)
+    const r = await $.http.fetch('https://agentdimensions.com/latest.json', { headers: { accept: 'application/json' } }).catch(() => undefined)
     const found = r?.ok ? latestOf(r.text) : undefined
     if (found) {
       last = { at: now, ...found }
@@ -564,10 +646,14 @@ let onWindows = false
 async function pinWindow($: EngineInterface, on: boolean, waitS = 5) {
   await $.store.set('onTop', on)
   win = undefined
+  // @lite: void waitS
+  // @lite: return `Keeping the window on top is in the full mod: ${FULL_URL}`
+  // @full
   if (!onWindows) return 'Keeping the window on top works on Windows only.'
   const r = await pin($, on, waitS, 2).catch(() => undefined)
   if (r?.exitCode !== 0) return `No open window was found. It will ${on ? '' : 'not '}stay on top the next time it opens.`
   return on ? 'The window stays on top of other windows. /portal window top off lets it go behind them.' : 'The window goes behind other windows again. /portal window top on keeps it on top.'
+  // @end
 }
 const WINDOW_EVERY_MS = 10_000
 
@@ -576,6 +662,7 @@ const WINDOW_EVERY_MS = 10_000
 let watching = false
 let watchEnded = 0
 const WATCH_AGAIN_MS = 5 * 60_000
+// @full
 function watchWindow($: EngineInterface) {
   if (watching || !onWindows || Date.now() - watchEnded < WATCH_AGAIN_MS) return
   watching = true
@@ -596,6 +683,7 @@ function watchWindow($: EngineInterface) {
     }
   })()
 }
+// @end
 const FILES_EVERY_MS = 60_000
 
 function viewerDir() {
@@ -634,7 +722,7 @@ async function pageFiles($: EngineInterface) {
 async function writeArt($: EngineInterface, have: ReadonlySet<string>) {
   for (const d of dimensions()) {
     if (!d.mine && have.has(dimFile(d.key))) continue
-    await loadArt($, d)
+    await loadArt(diskOf($), d)
     await $.fs.write(`${viewerDir()}/${dimFile(d.key)}`, dimJs(d))
   }
   await $.fs.write(`${villageDir()}/${WINDOW_DIMS}`, dimsJs(dimensions()))
@@ -657,7 +745,9 @@ async function writeWindow($: EngineInterface, all: readonly House[], files: rea
     const sig = JSON.stringify(body)
     const step = writerStep(writer, files.find(f => f.name === WINDOW_STATE), now, sig)
     writer.mine = step.mine
+    // @full
     if (writer.mine) watchWindow($)
+    // @end
     if (!step.write) return
     if (now - filesAt >= FILES_EVERY_MS) {
       filesAt = now
@@ -694,7 +784,9 @@ async function openWindow($: EngineInterface, arg: string, top = '') {
     return 'Window stopped: the mod no longer writes to it. You can close it. /portal shows the map here again.'
   }
   const info = await $.session.info().catch(() => undefined)
+  // @full
   onWindows = info?.platform === 'windows'
+  // @end
   // (A variable is named where it is read: the engine lists them off the source.)
   const os = await $.env.get('OS').catch(() => undefined)
   const ssh = (await $.env.get('SSH_CONNECTION').catch(() => undefined)) || (await $.env.get('SSH_TTY').catch(() => undefined))
@@ -707,7 +799,7 @@ async function openWindow($: EngineInterface, arg: string, top = '') {
     display: display || undefined,
   })
   if ('why' in plan) return `No window here: ${plan.why}. /portal still shows it in Claude Code.`
-  await loadDimensions($, home, true)
+  await loadDimensions(diskOf($), home, true)
   filesAt = Date.now()
   if (!(await pageFiles($))) {
     return myBuild === undefined
@@ -725,6 +817,8 @@ async function openWindow($: EngineInterface, arg: string, top = '') {
   writer = { mine: true, wroteAt: Date.now(), sig: '' }
   await scan($)
   const file = `${viewerDir()}/index.html`
+  // @lite: return `The map's page is ready. Open this file in your browser: ${file}\nThis is the Anthropic directory's build of Agent Dimensions, which starts no browser or shell. The full mod, from ${FULL_URL}, opens the page in a window of its own and can keep it on top of other windows. /portal brings the map back here; /portal window off stops the page.`
+  // @full
   for (const t of plan.tries) {
     const r = await launch($, t.how, file).catch(() => undefined)
     if (r?.exitCode !== 0) continue
@@ -735,6 +829,7 @@ async function openWindow($: EngineInterface, arg: string, top = '') {
     return `The map moved to its own window${pinned ? ', on top of other windows (/portal window top off lets it go behind them)' : ''}. It only shows the map: nothing in it talks to Claude Code, apart from its 📌 on-top button on Windows. /portal brings it back here; /portal window off stops the window.${t.clean ? '' : '\nFor a clean window with no tabs, install Edge or Chrome.'}`
   }
   return `No browser could be started. Open this file in one: ${file}`
+  // @end
 }
 
 async function scan($: EngineInterface) {
@@ -868,6 +963,18 @@ function setQuests($: EngineInterface, next: typeof quests) {
 
 /** Helpers asked for by the Agent tool and not started yet: their task, for their label. */
 let briefs: { type: string; description: string }[] = []
+/** Workflow agents asked for (agent.spawn) and not seen yet: their label, for the first unknown agent to show up. */
+let spawning: { label: string; type: string; at: number }[] = []
+
+/** Places an agent no one has placed yet as the oldest workflow agent asked for, if one was asked for lately. */
+function takeSpawn(id: string) {
+  spawning = spawning.filter(s => Date.now() - s.at < 60_000)
+  const s = spawning.shift()
+  if (s === undefined) return false
+  workflowAgents.set(id, Date.now())
+  setPlace(id, 'hall', s.label, s.type)
+  return true
+}
 
 /**
  * A finished tool call (classic.PostToolUse, or PostToolUseFailure with its `error`): what it published, where it
@@ -961,7 +1068,7 @@ export const register: Register = on => {
 
     const held = await $.store.get('badges').catch(() => undefined)
     badges = Array.isArray(held) ? held.filter((b): b is string => typeof b === 'string') : []
-    await loadDimensions($, home)
+    await loadDimensions(diskOf($), home)
     const saved = await $.store.get('theme').catch(() => undefined)
     if (typeof saved === 'string' && mapList().some(t => t.key === saved)) await keepTheme($, saved)
     // From before each surface had its own: the terminal carries on with the shared one (the old emoji village reads as the town).
@@ -998,6 +1105,7 @@ export const register: Register = on => {
   on('session.end', async ($, e, next) => {
     villagers.clear()
     workflowAgents.clear()
+    spawning = []
     villagers.set(MAIN, { id: MAIN, label: 'Claude', type: 'main', mode: 'idle', place: 'home', since: Date.now() })
     await publish($, true).catch(() => undefined)
     return next(e)
@@ -1006,23 +1114,23 @@ export const register: Register = on => {
   // A subagent leaves home; it heads to the town hall until its first tool call. Its task's description comes from
   // the Agent tool call that started it (noted in tool.call below).
   on('classic.SubagentStart', async ($, e, next) => {
-    if (workflowAgents.has(e.agent_id)) return next(e) // placed at agent.spawn, with its label
+    if (workflowAgents.has(e.agent_id)) return next(e) // placed already, with its workflow label
     const at = briefs.findIndex(b => b.type === e.agent_type)
     const brief = at >= 0 ? briefs.splice(at, 1)[0] : undefined
+    if (brief === undefined && takeSpawn(e.agent_id)) {
+      void publish($)
+      return next(e)
+    }
     setPlace(e.agent_id, 'hall', brief?.description || e.agent_type, e.agent_type)
     void publish($)
     return next(e)
   })
 
-  // A workflow script's agent() starts an agent: no Agent tool call or list row names it, so it is placed here.
+  // A workflow script's agent() starts an agent: no Agent tool call or list row names it, so its label is kept for
+  // the first unknown agent to start or call a tool. The spawn itself passes on as it came.
   on('agent.spawn', async ($, e, next) => {
-    const r = await next(e)
-    if (e.workflow !== undefined && r.agentId !== undefined) {
-      workflowAgents.set(r.agentId, Date.now())
-      setPlace(r.agentId, 'hall', e.description || e.subagentType || 'workflow', e.subagentType || 'workflow')
-      void publish($)
-    }
-    return r
+    if (e.workflow !== undefined) spawning = [...spawning, { label: e.description || e.subagentType || 'workflow', type: e.subagentType || 'workflow', at: Date.now() }].slice(-20)
+    return next(e)
   })
 
   on('turn.start', async ($, e, next) => {
@@ -1039,6 +1147,7 @@ export const register: Register = on => {
   on('tool.call', async ($, e, next) => {
     const id = e.agentId ?? MAIN
     if (workflowAgents.has(id)) workflowAgents.set(id, Date.now())
+    else if (id !== MAIN && !villagers.has(id) && takeSpawn(id)) void publish($)
     const v = villagers.get(id)
     if (v !== undefined) {
       const place = placeOf(String(e.tool))
@@ -1056,7 +1165,7 @@ export const register: Register = on => {
       const todos = ((e as unknown as { todos?: { content?: string; status?: string }[] }).todos ?? [])
       setQuests($, todos.map(t => ({ text: String(t.content ?? ''), status: questStatus(t.status) })))
     }
-    // A question waits for the person until it is answered; so does a permission prompt (classic.PermissionRequest).
+    // A question waits for the person until it is answered; so does a permission prompt (classic.Notification).
     if (ASKS.has(String(e.tool))) {
       if (!waiting.has(id)) {
         void sound($, 'alert')
@@ -1108,10 +1217,12 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('classic.PermissionRequest', async ($, e, next) => {
+  // A permission prompt is showing: told by its notification, so the mod never sits in the permission decision.
+  on('classic.Notification', async ($, e, next) => {
+    if (e.notification_type !== 'permission_prompt') return next(e)
     if (!waiting.has(e.agent_id ?? MAIN)) {
       void sound($, 'alert')
-      void notify($, 'needs', `${mine()} needs you`, `${asker(e.agent_id ?? MAIN)} asks to use ${e.tool_name}.`)
+      void notify($, 'needs', `${mine()} needs you`, `${asker(e.agent_id ?? MAIN)} asks for permission.`)
     }
     waiting.add(e.agent_id ?? MAIN)
     void publish($)
@@ -1221,16 +1332,19 @@ export const register: Register = on => {
     if (word === 'window') return { text: await openWindow($, name, more) }
     if (word === 'dimensions' || word === 'help') {
       // Read again: a person making their own sees it, or why it is left out, without a restart.
-      await loadDimensions($, home, true)
-      for (const d of dimensions()) if (d.mine) await loadArt($, d)
+      await loadDimensions(diskOf($), home, true)
+      for (const d of dimensions()) if (d.mine) await loadArt(diskOf($), d)
       const here = themesHere().map(t => `  ${t.key.padEnd(9)} ${t.title}${'mine' in t && t.mine ? ' (yours)' : ''}`).join('\n')
       const left = problemLines()
       const list = `Dimensions (/portal <name>):\n${here}${left.length ? `\nLeft out:\n${left.join('\n')}` : ''}${home ? `\nYour own go in ${ownFolder(home)}` : ''}`
       if (word === 'dimensions') return { text: list }
+      // @full
       return { text: `${list}\nAlso: /portal window (the map in a window of its own; /portal window off stops it; /portal window top on|off keeps it on top), /portal dimensions, /portal sound all|minimal|off, /portal notify all|minimal|off, /portal cards full|medium|basic, /portal chat auto|chatty|normal|quiet|off, /portal layout auto|side|stacked|map|agents, /portal key on|off, /portal intro on|off, /portal updates on|off, /portal menu on|off\n⚙ Settings under the pane's cards has the same switches; 🖼️ Published and ❓ Guide are tabs beside it.` }
+      // @end
+      // @lite: return { text: `${list}\nAlso: /portal window (the map as a page in your browser; /portal window off stops it), /portal dimensions, /portal sound all|minimal|off, /portal notify all|minimal|off, /portal cards full|medium|basic, /portal chat auto|chatty|normal|quiet|off, /portal layout auto|side|stacked|map|agents, /portal key on|off, /portal intro on|off, /portal updates on|off, /portal menu on|off\n⚙ Settings under the pane's cards has the same switches; 🖼️ Published and ❓ Guide are tabs beside it.\nThis is the Anthropic directory's build, which starts no browser or shell: the full mod, with its own window and the sounds on Windows, is at ${FULL_URL}` }
     }
     if (word) {
-      await loadDimensions($, home, true)
+      await loadDimensions(diskOf($), home, true)
       // A surface's own dimensions only: the pixel towns are the terminal's alone.
       const mine = themesHere().find(t => t.key === word.toLowerCase())
       if (!mine) return { text: `No dimension called ${word}. Dimensions: ${themesHere().map(t => t.key).join(', ')}` }
@@ -1248,21 +1362,21 @@ export const register: Register = on => {
     const order = ++begun
     const { Box, Text, Link, Button, Select, Markdown } = $.ui.resolve(e)
     const list = refused.houses ?? (await read($, houses))
-    await loadDimensions($, home)
+    await loadDimensions(diskOf($), home)
     inTerminal = e.surface === 'terminal'
     const themeName = await themeNow($)
     const cfg = await readSettings($)
     // A pixel town (the terminal's alone), else one of the maps: drawn as a map, or in a terminal as its board of panels.
     const th = inTerminal ? THEMES[themeName] : undefined
     const rts = th ? undefined : dimensionOf(themeName)
-    if (rts && !inTerminal) await loadArt($, rts)
+    if (rts && !inTerminal) await loadArt(diskOf($), rts)
     if (th) theme = th
     board = inTerminal && !th
     const hasCards = !inTerminal
     paneWide = (e.props.bodyColumns ?? 0) * COL_PX > (e.props.scroll?.bodyRows ?? 0) * ROW_PX
     const mode = paneWide ? cfg.layoutWide : cfg.layout
     // The menu: under the cards, so opening a tab moves nothing above it. Published artifacts are one of its tabs.
-    const menu = menuBar($, {
+    const menu = menuBar({
       ui: { Box, Text, Button, Select, Markdown, Link }, cfg, hasCards, wide: paneWide,
       published: published(list),
       links: LINKS && !inTerminal,
@@ -1271,6 +1385,8 @@ export const register: Register = on => {
       setTheme: name => setTheme($, name),
       chime: () => void sound($, 'done'),
       pin: onWindows && win?.on ? keep => pinWindow($, keep) : undefined,
+      redraw: () => $.ui.invalidate('ui.render'),
+      save: (key, value) => $.store.set(key, value),
       update: newRelease,
     })
     // The scene takes the rest of the body: every column, every row under the title line and over the menu's line.
@@ -1300,7 +1416,7 @@ export const register: Register = on => {
 
       // The session cards: pane elements, each a picture with its actions under it (see cards.tsx). Each says how many rows it takes.
       const ownId = me?.id ?? (await $.session.id().catch(() => undefined))
-      const built = mode === 'map' ? [] : await Promise.all(list.map(house => partyCard($, { ui, rts, sprite, size: cfg.cards, flash: deckFlash && now - deckFlash.at < FLASH_MS ? deckFlash.id : undefined, ownId, now, svgMax: SVG_MAX }, house)))
+      const built = mode === 'map' ? [] : await Promise.all(list.map(house => partyCard(cardActs($), { ui, rts, sprite, size: cfg.cards, flash: deckFlash && now - deckFlash.at < FLASH_MS ? deckFlash.id : undefined, ownId, now, svgMax: SVG_MAX }, house)))
 
       // The map and the cards share the pane (see layout.ts), where the person's layout puts them. Left to the pane:
       // a tall one has the map as wide as it is with the cards under it, a wide one whatever shows the biggest map

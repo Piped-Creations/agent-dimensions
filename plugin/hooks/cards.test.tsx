@@ -4,7 +4,7 @@ import type { House } from '../types'
 import { fixture, listed, served } from './dimension-fixture'
 import { sheetSvg } from './sheet'
 
-const LINK = 'https://agent-dimensions.invalid/'
+const LINK = 'https://agentdimensions.com/#'
 type Found = { props: Record<string, unknown>; text: string }
 /** A session's card: the drawing that names it. */
 const card = async (ui: { findAll: (q: never) => Promise<Found[]> }, name: string) =>

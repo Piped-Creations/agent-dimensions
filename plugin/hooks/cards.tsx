@@ -67,13 +67,26 @@ const drafts = new Map<string, string>()
 const sentLine = new Map<string, string>()
 const sends = new Map<string, number>()
 
+/** What a card does through this session's `$`, handed in by register.tsx. */
+export type CardActs = {
+  messages: () => Promise<unknown>
+  /** Sends text as the person's own prompt to this session. */
+  submit: (text: string) => Promise<unknown>
+  /** Sends text to another session. */
+  send: (sessionId: string, text: string) => Promise<unknown>
+  toast: (text: string) => void
+  compact: () => ReturnType<EngineInterface['session']['compact']>
+  ask: (question: string, options: string[], header: string) => Promise<unknown>
+  redraw: () => void
+}
+
 /** A main agent the person can talk to from its card. */
 type Talker = { key: string; house: House; v: Villager; own: boolean }
 
 /** The agent's latest words to the person, one line: its last message, else what it is doing. */
-async function lastWords($: EngineInterface, t: Talker): Promise<{ text: string; after: boolean }> {
+async function lastWords(io: CardActs, t: Talker): Promise<{ text: string; after: boolean }> {
   if (t.own) {
-    const rows = await $.session.messages().catch(() => [])
+    const rows = await io.messages().catch(() => [])
     const list = Array.isArray(rows) ? (rows as { role: string; text: string }[]) : []
     let i = list.length - 1
     while (i >= 0 && !(list[i]!.role === 'assistant' && list[i]!.text.trim())) i--
@@ -88,40 +101,40 @@ async function lastWords($: EngineInterface, t: Talker): Promise<{ text: string;
 }
 
 /** Sends the person's reply: as their own prompt to this session's main agent, else as a message. */
-async function sendTo($: EngineInterface, t: Talker, text: string) {
+async function sendTo(io: CardActs, t: Talker, text: string) {
   if (!text.trim()) return
   const name = t.v.id === MAIN ? t.house.name : t.v.label
   try {
-    if (t.own) await $.prompt.submit({ text, asUser: true })
-    else await $.session.send({ to: { sessionId: t.house.id }, text })
-    void $.ui.toast(`Sent to ${name}`)
+    if (t.own) await io.submit(text)
+    else await io.send(t.house.id, text)
+    io.toast(`Sent to ${name}`)
   } catch (err) {
-    void $.ui.toast(`Couldn't send to ${name}: ${String(err).slice(0, 80)}`)
+    io.toast(`Couldn't send to ${name}: ${String(err).slice(0, 80)}`)
   }
 }
 
 /** Drinks the potion: compacts this session's chat. Only between turns, and only this session's own. */
-async function drink($: EngineInterface) {
+async function drink(io: CardActs) {
   compacting = true
-  $.ui.invalidate('ui.render')
+  io.redraw()
   try {
-    const r = await $.session.compact()
-    if ('skip' in r) void $.ui.toast(`🧪 The potion did nothing: ${r.skip}`)
+    const r = await io.compact()
+    if ('skip' in r) io.toast(`🧪 The potion did nothing: ${r.skip}`)
   } catch {
-    void $.ui.toast('🧪 Claude is mid-turn: the potion works once it rests.')
+    io.toast('🧪 Claude is mid-turn: the potion works once it rests.')
   } finally {
     compacting = false
-    $.ui.invalidate('ui.render')
+    io.redraw()
   }
 }
 
 /** The potion asks first (compacting drops detail for good), then works. */
-async function offerPotion($: EngineInterface) {
+async function offerPotion(io: CardActs) {
   if (asking || compacting) return
   asking = true
   try {
-    const answer = await $.ui.ask('Drink the potion? It compacts this chat now: Claude keeps a summary and forgets the details.', { options: ['Drink', 'Not now'], header: 'Potion' }).catch(() => undefined)
-    if (answer === 'Drink') await drink($)
+    const answer = await io.ask('Drink the potion? It compacts this chat now: Claude keeps a summary and forgets the details.', ['Drink', 'Not now'], 'Potion').catch(() => undefined)
+    if (answer === 'Drink') await drink(io)
   } finally {
     asking = false
   }
@@ -143,7 +156,7 @@ export type CardCtx = {
 }
 
 /** One session's card with its helpers' cards under it, how many rows it takes, and how many at rest. */
-export async function partyCard($: EngineInterface, ctx: CardCtx, home: House) {
+export async function partyCard(io: CardActs, ctx: CardCtx, home: House) {
   const { now } = ctx
   const basic = ctx.size === 'basic'
   // A medium card opens to its full sheet, one at a time.
@@ -153,7 +166,7 @@ export async function partyCard($: EngineInterface, ctx: CardCtx, home: House) {
   const color = ctx.sprite.colors[hash(home.id) % ctx.sprite.colors.length]!
   const own = home.id === ctx.ownId
   const st = home.stats
-  const redraw = () => $.ui.invalidate('ui.render')
+  const redraw = io.redraw
   const lines = (text: string) => Math.max(1, Math.ceil(text.length / (CARD - 2)))
 
   // The character sheet, as one picture. Past the pane's limit it would not show at all: then without its portrait.
@@ -179,8 +192,8 @@ export async function partyCard($: EngineInterface, ctx: CardCtx, home: House) {
   if (!basic && own && !compacting && hp !== undefined && hp <= POTION_HP) {
     actions.push({ id: 'potion', label: '🧪 Potion', run: () => {
       // Only between turns: a compaction mid-turn is refused.
-      if (v && v.mode !== 'idle') return void $.ui.toast('🧪 Claude is mid-turn: the potion works once it rests.')
-      return offerPotion($)
+      if (v && v.mode !== 'idle') return void io.toast('🧪 Claude is mid-turn: the potion works once it rests.')
+      return offerPotion(io)
     } })
   }
 
@@ -337,7 +350,7 @@ export async function partyCard($: EngineInterface, ctx: CardCtx, home: House) {
 
   let chat = null
   if (t && chatting) {
-    const theirs = await lastWords($, t)
+    const theirs = await lastWords(io, t)
     rows += 3 + lines(theirs.text) + (sentLine.has(t.key) ? lines(sentLine.get(t.key)!) : 0)
     chat = (
       <Box key="chat" flexDirection="column" paddingX={1}>
@@ -355,7 +368,7 @@ export async function partyCard($: EngineInterface, ctx: CardCtx, home: House) {
             sends.set(t.key, (sends.get(t.key) ?? 0) + 1)
             sentLine.set(t.key, text.length > 120 ? `${text.slice(0, 119)}…` : text)
             redraw()
-            void sendTo($, t, text)
+            void sendTo(io, t, text)
           }}
         />
       </Box>

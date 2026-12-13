@@ -1,4 +1,4 @@
-import type { AudioClip, EngineInterface } from 'claude-code'
+import type { AudioClip } from 'claude-code'
 
 import { ACTS, ART, checkArt, checkMeta, checkWav, isKey, MAX_BYTES, SOUNDS } from './dimension-check'
 import type { Meta } from './dimension-check'
@@ -55,18 +55,28 @@ const rank = (key: string) => (ORDER.includes(key) ? ORDER.indexOf(key) : ORDER.
 /** The folder that holds a person's own dimensions, in their home folder (forward slashes). */
 export const ownFolder = (home: string) => (home ? `${home}/.claude/village/dimensions` : '')
 
+/** How the dimensions are read: the mod's folder, and the reads register.tsx hands in. */
+export type Disk = {
+  root: string
+  list: (path: string) => Promise<readonly { name: string; kind: string; isLink?: boolean }[]>
+  /** A text file's first `length` bytes; undefined where it can't be read. */
+  text: (path: string, length: number) => Promise<string | undefined>
+  /** A file's first `length` bytes, in base64; undefined where it can't be read. */
+  bytes: (path: string, length: number) => Promise<string | undefined>
+}
+
 let reading: Promise<void> | undefined
 let readFor = ''
 /**
  * Reads what dimensions there are: once, or again when `fresh` (a person may be making one). `home` is the person's home
  * folder; without it only the mod's own are read.
  */
-export function loadDimensions($: EngineInterface, home = '', fresh = false): Promise<void> {
+export function loadDimensions(disk: Disk, home = '', fresh = false): Promise<void> {
   if (fresh || (home && home !== readFor)) reading = undefined
   reading ??= (async () => {
     readFor = home
-    const own = `${$.plugin.root}/dimensions`
-    const [builtIn, theirs] = await Promise.all([readFolder($, own, false), home ? readFolder($, ownFolder(home), true) : { found: [], problems: new Map<string, string>() }])
+    const own = `${disk.root}/dimensions`
+    const [builtIn, theirs] = await Promise.all([readFolder(disk, own, false), home ? readFolder(disk, ownFolder(home), true) : { found: [], problems: new Map<string, string>() }])
     problems.clear()
     for (const [key, why] of [...builtIn.problems, ...theirs.problems]) problems.set(key, why)
     const taken = new Set(builtIn.found.map(d => d.key))
@@ -82,14 +92,14 @@ export function loadDimensions($: EngineInterface, home = '', fresh = false): Pr
 }
 
 /** Each dimension in one folder whose dimension.json is good; why the others were left out. */
-async function readFolder($: EngineInterface, folder: string, mine: boolean) {
+async function readFolder(disk: Disk, folder: string, mine: boolean) {
   const left = new Map<string, string>()
-  const entries = await $.fs.list(folder).catch(() => [])
+  const entries = await disk.list(folder).catch(() => [])
   const found = await Promise.all(entries.map(async f => {
     if (f.kind !== 'dir') return undefined
     if (f.isLink) return void left.set(f.name, 'a link: make it a folder')
     if (!isKey(f.name)) return void left.set(f.name, 'the folder name must be 2 to 20 of a-z, 0-9 and single dashes, starting with a letter')
-    const text = await $.fs.read(`${folder}/${f.name}/dimension.json`, { length: MAX_BYTES.meta + 1 }).catch(() => undefined)
+    const text = await disk.text(`${folder}/${f.name}/dimension.json`, MAX_BYTES.meta + 1)
     if (text === undefined) return void left.set(f.name, 'it has no dimension.json')
     const meta = checkMeta(String(text))
     if (!meta.ok) return void left.set(f.name, `dimension.json: ${meta.why}`)
@@ -100,20 +110,19 @@ async function readFolder($: EngineInterface, folder: string, mine: boolean) {
 
 const art = new Map<RtsTheme, Promise<void>>()
 /** Reads a dimension's drawings, the first time it is shown. One that breaks the rules keeps its plain stand-in. */
-export function loadArt($: EngineInterface, dim: RtsTheme): Promise<void> {
+export function loadArt(disk: Disk, dim: RtsTheme): Promise<void> {
   if (dim === FALLBACK) return Promise.resolve()
   let job = art.get(dim)
   if (!job) {
-    job = readArt($, dim).then(done => { if (!done) art.delete(dim) }, () => void art.delete(dim))
+    job = readArt(disk, dim).then(done => { if (!done) art.delete(dim) }, () => void art.delete(dim))
     art.set(dim, job)
   }
   return job
 }
 
 /** False when no file could be read, and may be later. */
-async function readArt($: EngineInterface, dim: RtsTheme) {
-  const texts = await Promise.all(ART.map(({ file, kind }) =>
-    $.fs.read(`${dim.dir}/${file}`, { length: MAX_BYTES[kind] + 64 }).then(String, () => undefined)))
+async function readArt(disk: Disk, dim: RtsTheme) {
+  const texts = await Promise.all(ART.map(({ file, kind }) => disk.text(`${dim.dir}/${file}`, MAX_BYTES[kind] + 64)))
   if (texts.every(t => t === undefined)) return false
   const defsAt = ART.findIndex(a => a.kind === 'defs')
   const defs = texts[defsAt] === undefined ? undefined : checkArt('defs', dim.key, texts[defsAt]!)
@@ -147,14 +156,15 @@ const sounds = new Map<string, Promise<string | undefined>>()
  * One of a dimension's sounds: its file, and the clip to play. The dimension's own where it has a good one, else the
  * classic. A person's own is played from its bytes, as the engine plays files of the mod's own folder alone.
  */
-export async function soundOf($: EngineInterface, key: string, kind: (typeof SOUNDS)[number]): Promise<{ file: string; clip: AudioClip }> {
+export async function soundOf(disk: Disk, key: string, kind: (typeof SOUNDS)[number]): Promise<{ file: string; clip: AudioClip }> {
   const classic = `sounds/classic/${kind}.wav`
   const dim = dims.find(d => d.key === key)
-  if (!dim || dim === FALLBACK) return { file: `${$.plugin.root}/${classic}`, clip: { asset: classic } }
+  if (!dim || dim === FALLBACK) return { file: `${disk.root}/${classic}`, clip: { asset: classic } }
   const file = `${dim.dir}/sounds/${kind}.wav`
   let read = sounds.get(file)
   if (!read) {
-    read = $.fs.read(file, { as: 'bytes', length: MAX_BYTES.sound + 1 }).then(({ base64 }) => {
+    read = disk.bytes(file, MAX_BYTES.sound + 1).then(base64 => {
+      if (base64 === undefined) return undefined
       const c = checkWav(Uint8Array.from(atob(base64), ch => ch.charCodeAt(0)))
       if (!c.ok) problems.set(`${key}/sounds/${kind}.wav`, c.why)
       return c.ok ? base64 : undefined
@@ -162,7 +172,7 @@ export async function soundOf($: EngineInterface, key: string, kind: (typeof SOU
     sounds.set(file, read)
   }
   const base64 = await read
-  if (base64 === undefined) return { file: `${$.plugin.root}/${classic}`, clip: { asset: classic } }
+  if (base64 === undefined) return { file: `${disk.root}/${classic}`, clip: { asset: classic } }
   return { file, clip: dim.mine ? { base64, mime: 'audio/wav' } : { asset: `dimensions/${key}/sounds/${kind}.wav` } }
 }
 

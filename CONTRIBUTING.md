@@ -14,7 +14,9 @@ In plain terms:
 - **We may sell it.** Piped Creations may include your contribution in its paid products, such as Piped. The repository's license doesn't let anyone else sell the mod or anything made for it.
 - **No warranty from you.** You give your contribution as is, without any warranty, unless you agree otherwise in writing.
 
-A new dimension: change only its own folder in `plugin/dimensions/`. See [plugin/dimensions/README.md](plugin/dimensions/README.md).
+A new dimension: change only its own folder in `plugin/dimensions/` (and its copy, below). See [plugin/dimensions/README.md](plugin/dimensions/README.md).
+
+Any change in `plugin/`, a dimension's included: run `node tools/build-directory.mjs` and include `directory-plugin/`, the copy submitted to Anthropic's plugin directory. It is `plugin/` without what needs a shell; a check fails while it is out of date. Code only the full mod should have goes between `// @full` and `// @end` lines (see the script).
 
 A change to the map or card drawing (`plugin/hooks/rts.ts`, `sheet.ts`, `stats.ts`, `rts-themes.ts`) or to `plugin/viewer/`: run `node tools/build-viewer.mjs` and include `plugin/viewer/engine.js`. It is what the window (`/portal window`) draws with, and a check fails while it is out of date.
 

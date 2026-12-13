@@ -41,7 +41,7 @@ function seed(on: On, crew: House[], store: Record<string, unknown> = { cards: '
   return { store, theme: () => theme, termTheme: () => termTheme }
 }
 
-const LINK = 'https://agent-dimensions.invalid/'
+const LINK = 'https://agentdimensions.com/#'
 type Found = { props: Record<string, unknown>; text: string }
 type Ui = { find: (q: never) => Promise<Found | undefined>; findAll: (q: never) => Promise<Found[]> }
 /** A session's card (the drawing that names it), and the line of actions under it. */
@@ -421,7 +421,7 @@ test('a helper the Agent tool starts walks to the hall under its task', async ($
   expect(report?.villagers.find(v => v.id === 'a1')).toMatchObject({ label: 'Find the bug', type: 'Explore', place: 'hall' })
 })
 
-test("a workflow's agents walk to the hall under their labels, and stay until they finish", async ($, on) => {
+test("a workflow's agents show under their labels, and stay until they finish", async ($, on) => {
   let report: House | undefined
   on('session.start', () => ({ cwd: '/demo' }) as never)
   on('command.register', () => ({ value: undefined }) as never)
@@ -439,9 +439,10 @@ test("a workflow's agents walk to the hall under their labels, and stay until th
   await $.session.start({ cwd: '/demo', source: 'startup' } as never)
   await $.agent.spawn({ tool_use_id: 'wf', prompt: 'Fix it.', description: 'impl #133', subagentType: 'general-purpose', workflow: { runId: 'wf_1', agentIndex: 1 } } as never)
   await settle()
-  expect(report?.villagers.find(v => v.id === 'w1')).toMatchObject({ label: 'impl #133', place: 'hall' })
-
+  // The spawn passes through untouched: the agent shows at its first tool call, under the label it was asked for.
   await $.tool.call({ tool: 'Edit', file_path: '/demo/a.ts', old_string: 'a', new_string: 'b', agentId: 'w1' } as never)
+  await settle()
+  expect(report?.villagers.find(v => v.id === 'w1')).toMatchObject({ label: 'impl #133', place: 'workshop' })
   await clock.advance(2500) // a prune runs, and keeps it
   expect(report?.villagers.find(v => v.id === 'w1')).toBeDefined()
 

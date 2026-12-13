@@ -1,5 +1,3 @@
-import type { EngineInterface } from 'claude-code'
-
 import { notifyMode } from './notify'
 import type { NotifyMode } from './notify'
 import { CHATS } from './say'
@@ -53,11 +51,11 @@ export type Settings = {
   menu: Tab | undefined
 }
 
-/** Every setting, read together. Not cached: the store is shared, and another session may have changed one. */
-export async function readSettings($: EngineInterface): Promise<Settings> {
-  const [sound, notify, cards, chat, key, intro, layout, layoutWide, menu, onTop, updates] = await Promise.all(
-    ['sound', 'notify', 'cards', 'chat', 'key', 'intro', 'layout', 'layoutWide', 'menu', 'onTop', 'updates'].map(k => $.store.get(k).catch(() => undefined)),
-  )
+/** The keys settingsOf reads, in its order. */
+export const SETTING_KEYS = ['sound', 'notify', 'cards', 'chat', 'key', 'intro', 'layout', 'layoutWide', 'menu', 'onTop', 'updates'] as const
+
+/** Every setting, from the stored values of SETTING_KEYS. */
+export function settingsOf([sound, notify, cards, chat, key, intro, layout, layoutWide, menu, onTop, updates]: readonly unknown[]): Settings {
   return {
     sound: soundMode(sound),
     notify: notifyMode(notify),

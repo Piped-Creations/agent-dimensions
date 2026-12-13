@@ -1,4 +1,6 @@
+// @full (the directory's copy opens no window itself: see tools/build-directory.mjs)
 import type { EngineInterface } from 'claude-code'
+// @end
 
 import type { House, Mode, Place, Stats, Villager } from '../types'
 import type { RtsTheme } from './rts-themes'
@@ -167,11 +169,13 @@ export function writerStep(w: Writer, file: { mtimeMs: number } | undefined, now
 // ---------------------------------------------------------------------------
 // Opening it.
 // ---------------------------------------------------------------------------
+// @full
 /** A local file as a URL: every part encoded, so a space, a quote or a letter with an accent in a folder's name holds. */
 export function fileUrl(path: string) {
   const parts = path.replace(/\\/g, '/').split('/').filter(Boolean)
   return `file:///${parts.map((p, i) => (i === 0 && /^[A-Za-z]:$/.test(p) ? p : encodeURIComponent(p).replace(/'/g, '%27'))).join('/')}`
 }
+// @end
 
 /** A way to open the page: a browser's app window (no tabs, no address bar), or the person's own browser. */
 export type How = 'edge' | 'chrome' | 'browser' | 'mac-chrome' | 'mac-edge' | 'mac-browser' | 'linux-app' | 'linux-browser'
@@ -202,6 +206,7 @@ export function launchPlan(at: Where): Launch {
   return { why: 'this system is not one it knows how to open a window on' }
 }
 
+// @full
 /**
  * Starts a browser on the page at `file`, one way. Each command is fixed text: the page comes in as AD_URL (its
  * file:/// address) or AD_FILE (its path). Each starts the browser and ends at once: a browser run directly would be
@@ -292,3 +297,4 @@ while ($miss -lt 30) {
   Start-Sleep -Milliseconds 1000
 }`] })
 }
+// @end

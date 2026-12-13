@@ -1,0 +1,16 @@
+{
+  "name": "Dashboard",
+  "author": "Piped Creations",
+  "plain": true,
+  "areas": {
+    "read": { "name": "Reading code", "icon": "📖", "x": 238, "y": 280, "rx": 150, "ry": 64 },
+    "edit": { "name": "Editing files", "icon": "📝", "x": 688, "y": 280, "rx": 150, "ry": 64 },
+    "run": { "name": "Shell", "icon": "💻", "x": 1138, "y": 280, "rx": 150, "ry": 64 },
+    "web": { "name": "Web & MCP", "icon": "🌐", "x": 238, "y": 632, "rx": 150, "ry": 64 },
+    "plan": { "name": "Planning & agents", "icon": "🧭", "x": 688, "y": 632, "rx": 150, "ry": 64 },
+    "idle": { "name": "Idle", "icon": "💤", "x": 1138, "y": 632, "rx": 150, "ry": 64 }
+  },
+  "team": ["#c76b5c", "#4d8fb9", "#75a35b", "#d1aa46", "#9c70b6", "#4fa8a2"],
+  "portal": ["#8fb8ff", "#c9a85a", "#4cd964", "#1a2433"],
+  "boss": { "name": "Bug", "icon": "🐞" }
+}

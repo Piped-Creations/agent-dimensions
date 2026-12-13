@@ -21,6 +21,9 @@ export type Meta = {
 export type ArtKind = 'map' | 'defs' | 'main' | 'helper' | 'prop' | 'boss'
 export type Checked<T> = { ok: true; value: T } | { ok: false; why: string }
 
+/** How every drawing opens: the SVG namespace, and nothing else, before its viewBox. */
+const SVG_OPEN = '<svg xmlns="http://www.w3.org/2000/svg"'
+
 const no = (why: string): { ok: false; why: string } => ({ ok: false, why })
 
 /** A dimension's key is its folder's name: it ends up in commands, file paths and ids. */
@@ -275,8 +278,8 @@ export function checkArt(kind: ArtKind, key: string, text: string, defIds: Reado
 
   // The outside: exactly this, so what is drawn is drawn at the size the rest expects.
   const box = root.attrs.get('viewBox')
-  if (root.attrs.get('xmlns') !== 'http://www.w3.org/2000/svg' || root.attrs.size !== 2 || box !== (kind === 'map' ? '0 0 1376 768' : '-40 -75 80 85')) {
-    return no(`it must open with <svg xmlns="http://www.w3.org/2000/svg" viewBox="${kind === 'map' ? '0 0 1376 768' : '-40 -75 80 85'}">, and nothing more`)
+  if (`<svg xmlns="${root.attrs.get('xmlns')}"` !== SVG_OPEN || root.attrs.size !== 2 || box !== (kind === 'map' ? '0 0 1376 768' : '-40 -75 80 85')) {
+    return no(`it must open with ${SVG_OPEN} viewBox="${kind === 'map' ? '0 0 1376 768' : '-40 -75 80 85'}">, and nothing more`)
   }
 
   const ids = new Map<string, Node>()

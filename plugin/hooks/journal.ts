@@ -1,5 +1,3 @@
-import type { EngineInterface } from 'claude-code'
-
 import type { House } from '../types'
 
 // The journal: what the session's Git folder holds that is not committed or not pushed. Read by running `git` in the
@@ -28,30 +26,6 @@ export function readStatus(text: string, root: string): Journal | undefined {
   }
   if (branch === undefined) return undefined
   return { root, branch: branch === '(detached)' ? oid.slice(0, 7) : branch, changed, conflicts, ahead, behind }
-}
-
-const roots = new Map<string, { root: string; worktree?: string }>()
-
-/** The journal of the Git folder holding `dir`; undefined where there is none, or no git. */
-export async function journalOf($: EngineInterface, dir: string): Promise<Journal | undefined> {
-  // Each read takes no locks (agents commit while it looks), and does not start the folder's own file watcher.
-  const out = (r: { exitCode: number; stdout: string }) => (r.exitCode === 0 ? r.stdout : undefined)
-  try {
-    let at = roots.get(dir)
-    if (!at) {
-      const [root = '', gitDir = ''] = (out(await $.process.run(['git', '--no-optional-locks', '-c', 'core.fsmonitor=false', 'rev-parse', '--show-toplevel', '--git-dir'], { cwd: dir, timeoutMs: 10_000 })) ?? '').trim().split(/\r?\n/)
-      if (!root) return undefined
-      at = { root, worktree: gitDir.match(/\/worktrees\/([^/]+)$/)?.[1] } // a linked worktree's own folder in the repository
-      roots.set(dir, at)
-    }
-    const text = out(await $.process.run(['git', '--no-optional-locks', '-c', 'core.fsmonitor=false', 'status', '--porcelain=v2', '--branch'], { cwd: at.root, timeoutMs: 10_000 }))
-    const found = text === undefined ? undefined : readStatus(text, at.root)
-    if (!found) return undefined
-    const [time, subject] = (out(await $.process.run(['git', '--no-optional-locks', '-c', 'core.fsmonitor=false', 'log', '-1', '--format=%ct%n%s'], { cwd: at.root, timeoutMs: 10_000 })) ?? '').split(/\r?\n/) // none in a new repository
-    return { ...found, worktree: at.worktree, last: subject ? { text: subject.slice(0, 80), at: Number(time) * 1000 } : undefined }
-  } catch {
-    return undefined // no git here, or it took too long
-  }
 }
 
 /** Its state, as its icon's color: conflicts red, files not committed amber, commits not pushed blue, all saved green. */

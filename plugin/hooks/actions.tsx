@@ -8,8 +8,8 @@ import type { Elements } from 'claude-code'
  */
 export const LINKS = true
 
-// A link must be https to be drawn as one; nothing is ever opened.
-const HREF = 'https://agent-dimensions.invalid/'
+// A link must be https to be drawn as one; the press runs the action, and nothing is opened.
+const HREF = 'https://agentdimensions.com/#'
 
 /** `on`: the action is a tab that is open, so its link is drawn bold. */
 export type Action = { id: string; label: string; run: () => unknown; on?: boolean }

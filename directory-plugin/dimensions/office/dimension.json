@@ -1,0 +1,15 @@
+{
+  "name": "Office",
+  "author": "Piped Creations",
+  "areas": {
+    "read": { "name": "Library", "icon": "📚", "x": 230, "y": 278, "rx": 105, "ry": 38 },
+    "edit": { "name": "Workstations", "icon": "💻", "x": 285, "y": 598, "rx": 125, "ry": 40 },
+    "run": { "name": "Server room", "icon": "📟", "x": 692, "y": 268, "rx": 110, "ry": 38 },
+    "web": { "name": "Mail room", "icon": "📬", "x": 1163, "y": 280, "rx": 95, "ry": 36 },
+    "plan": { "name": "Whiteboard", "icon": "📋", "x": 757, "y": 598, "rx": 105, "ry": 40 },
+    "idle": { "name": "Break area", "icon": "😴", "x": 1150, "y": 610, "rx": 120, "ry": 50 }
+  },
+  "team": ["#c76b5c", "#4d8fb9", "#75a35b", "#d1aa46", "#9c70b6", "#4fa8a2"],
+  "portal": ["#ff9d5c", "#ffd27a", "#7fb6ff", "#2c3a4f"],
+  "boss": { "name": "Paper Jam", "icon": "🖨️" }
+}

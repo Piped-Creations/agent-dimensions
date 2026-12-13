@@ -1,4 +1,4 @@
-import type { Elements, EngineInterface } from 'claude-code'
+import type { Elements } from 'claude-code'
 
 import { actionRow } from './actions'
 import { CHATS } from './say'
@@ -27,6 +27,10 @@ export type MenuCtx = {
   chime: () => void
   /** Set where the map has a window on Windows: keeps it on top of other windows, or not. */
   pin?: (on: boolean) => Promise<unknown>
+  /** Draws the pane again. */
+  redraw: () => void
+  /** Keeps a setting in the shared store. */
+  save: (key: keyof Settings, value: unknown) => Promise<unknown>
   /** A newer version is out: the menu says so, above its tabs' panels. */
   update?: { version: string; url: string }
 }
@@ -34,12 +38,12 @@ export type MenuCtx = {
 const ON_OFF = [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]
 
 /** The menu's line of tabs, and the open tab's panel under it (nothing while all are closed). */
-export function menuBar($: EngineInterface, ctx: MenuCtx) {
+export function menuBar(ctx: MenuCtx) {
   const { cfg } = ctx
   const { Box, Text, Select, Link } = ctx.ui
-  const redraw = () => $.ui.invalidate('ui.render')
+  const { redraw } = ctx
   const set = async (key: keyof Settings, value: unknown) => {
-    await $.store.set(key, value)
+    await ctx.save(key, value)
     redraw()
   }
   const panel = cfg.menu

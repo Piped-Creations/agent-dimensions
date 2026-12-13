@@ -57,31 +57,26 @@ for (const [surface, opens] of [['terminal', 0], ['desktop', 1]] as const) {
   })
 }
 
-for (const os of ['Windows_NT', undefined]) {
-  test(`a starting session deletes reports a week old, and nothing else (${os ?? 'not Windows'})`, async ($, on) => {
-    const id = (n: number) => `0000000${n}-0000-4000-8000-000000000000`
-    const file = (name: string, days: number) => ({ name, kind: 'file', mtimeMs: Date.now() - days * 86_400_000, size: 1 })
-    on('session.start', () => ({ cwd: '/demo' }) as never)
-    on('session.surfaces', () => ({ value: ['terminal'] }) as never)
-    on('command.register', () => ({ value: undefined }) as never)
-    on('session.id', () => ({ value: id(1) }) as never)
-    on('env.get', (_, e) => ({ value: JSON.stringify(e).includes('"OS"') ? os : "/home/o'neil" }) as never)
-    on('fs.write', () => ({ value: undefined }) as never)
-    on('fs.read', (_, e) => served(e, { value: '{' }))
-    on('fs.list', (_, e) => listed(e, { value: String((e as { path?: string }).path).endsWith('village')
-      ? [file(`${id(1)}.json`, 9), file(`${id(2)}.json`, 9), file(`${id(3)}.json`, 2), file('notes.json', 99), file(`${id(4)}.json.bak`, 99)] : [] }))
-    on('store.get', () => ({ value: undefined }) as never)
-    on('store.set', () => ({ value: undefined }) as never)
-    const ran: string[] = []
-    on('process.run', (_, e) => {
-      const command = JSON.stringify(e)
-      // The command is fixed text: the files come in as AD_FILES, a line each.
-      if (/Remove-Item|rm -f/.test(command)) ran.push(String((e as { init?: { env?: { AD_FILES?: string } } }).init?.env?.AD_FILES))
-      return { value: { exitCode: 0, stdout: '', stderr: '' } } as never
-    })
-    await $.session.start({ cwd: '/demo', source: 'startup' } as never)
-    for (let i = 0; i < 200 && ran.length === 0; i++) await Promise.resolve()
-    expect(ran).toHaveLength(1)
-    expect(ran[0]!.split('\n')).toEqual([`/home/o'neil/.claude/village/${id(2)}.json`])
-  })
-}
+test('a starting session deletes reports a week old, and nothing else', async ($, on) => {
+  const id = (n: number) => `0000000${n}-0000-4000-8000-000000000000`
+  const file = (name: string, days: number) => ({ name, kind: 'file', mtimeMs: Date.now() - days * 86_400_000, size: 1 })
+  on('session.start', () => ({ cwd: '/demo' }) as never)
+  on('session.surfaces', () => ({ value: ['terminal'] }) as never)
+  on('command.register', () => ({ value: undefined }) as never)
+  on('session.id', () => ({ value: id(1) }) as never)
+  on('env.get', () => ({ value: "/home/o'neil" }) as never)
+  on('fs.write', () => ({ value: undefined }) as never)
+  on('fs.read', (_, e) => served(e, { value: '{' }))
+  on('fs.list', (_, e) => listed(e, { value: String((e as { path?: string }).path).endsWith('village')
+    ? [file(`${id(1)}.json`, 9), file(`${id(2)}.json`, 9), file(`${id(3)}.json`, 2), file('notes.json', 99), file(`${id(4)}.json.bak`, 99)] : [] }))
+  on('store.get', () => ({ value: undefined }) as never)
+  on('store.set', () => ({ value: undefined }) as never)
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }) as never)
+  // Each file goes by $.fs.remove: no program is run for it.
+  const removed: string[] = []
+  on('fs.remove', (_, e) => { removed.push(String((e as { path?: string }).path)); return { value: undefined } as never })
+  await $.session.start({ cwd: '/demo', source: 'startup' } as never)
+  for (let i = 0; i < 200 && removed.length === 0; i++) await Promise.resolve()
+  // The engine gives the path as the system writes it: compared with forward slashes, no drive.
+  expect(removed.map(p => p.replace(/\\/g, '/').replace(/^[A-Za-z]:/, ''))).toEqual([`/home/o'neil/.claude/village/${id(2)}.json`])
+})

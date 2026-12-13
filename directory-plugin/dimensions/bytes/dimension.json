@@ -1,0 +1,15 @@
+{
+  "name": "Bytes",
+  "author": "Piped Creations",
+  "areas": {
+    "read": { "name": "Memory bank", "icon": "💾", "x": 295, "y": 340, "rx": 95, "ry": 40 },
+    "edit": { "name": "Code terminal", "icon": "💻", "x": 1090, "y": 595, "rx": 95, "ry": 40 },
+    "run": { "name": "CPU core", "icon": "🧮", "x": 688, "y": 262, "rx": 95, "ry": 40 },
+    "web": { "name": "Net port", "icon": "🔌", "x": 1090, "y": 310, "rx": 95, "ry": 40 },
+    "plan": { "name": "Scheduler", "icon": "🕒", "x": 688, "y": 450, "rx": 95, "ry": 40 },
+    "idle": { "name": "Charge dock", "icon": "🔋", "x": 295, "y": 595, "rx": 95, "ry": 40 }
+  },
+  "team": ["#fa957e", "#62d8ef", "#9be99b", "#f4d17d", "#d09cf4", "#60f0c9"],
+  "portal": ["#39ff9c", "#ffd23b", "#35c8ff", "#0c3324"],
+  "boss": { "name": "Virus", "icon": "🦠" }
+}
