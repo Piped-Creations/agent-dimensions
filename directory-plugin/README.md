@@ -23,6 +23,10 @@ Everything the mod reads, runs, writes and sends, for you and for plugin directo
 
 **Network.** One host: `agentdimensions.com`. Once a day (and at `/portal updates on`) it fetches `https://agentdimensions.com/latest.json`, a plain GET with no cookies, headers or data from you, to tell you when there's a new version. `/portal updates off` stops it, and then the mod makes no network requests. It downloads no code: an update comes only through Claude Code's own `claude plugin update`.
 
+**Sounds.** It plays short WAV files through Claude Code's own player (`$.audio.play`): the mod's own, from its `dimensions/` and `sounds/` folders, or a dimension of yours from `~/.claude/village/dimensions`. Nothing is fetched to play them. `/portal sound off` stops them.
+
+**No credentials.** The mod reads no token, key or password, from the environment or any file, and asks for none. The `${…}` in its code are text placeholders filled with its own values (a session id, a dimension's name), never a variable from your machine.
+
 **Prompts.** The mod never writes a prompt of its own. When you type a reply in a card's chat, it sends exactly your text: as your own prompt to this session, or, for another session's card, as a message to that session (both use tokens like any prompt). A potion compacts this session only after you confirm.
 
 **Programs it runs.** Only `git`, with fixed arguments, and no shell.
