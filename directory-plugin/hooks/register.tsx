@@ -573,7 +573,7 @@ async function pruneReports($: EngineInterface) {
 // The window: the map in a browser window of its own (see window.ts and viewer/). It only shows.
 // ===========================================================================
 // The switch (`/portal window`, `/portal window off`) and the settings the page draws by, read together now and then.
-let win: { on: boolean; theme: unknown; chat: unknown; key: unknown; top: boolean; at: number } | undefined
+let win: { shown: boolean; theme: unknown; chat: unknown; key: unknown; top: boolean; at: number } | undefined
 let writer: Writer = { mine: false, wroteAt: 0, sig: '' }
 let writing = false
 // This mod's build of the page, and when the copy on disk was last held against it. A session older than that copy
@@ -636,12 +636,12 @@ function viewerDir() {
 async function windowSettings($: EngineInterface) {
   if (win && Date.now() - win.at < WINDOW_EVERY_MS) return win
   const [shown, theme, chat, key, onTop] = await Promise.all(['window', 'theme', 'chat', 'key', 'onTop'].map(k => $.store.get(k).catch(() => undefined)))
-  win = { on: shown === true, theme, chat, key, top: onTop !== false, at: Date.now() }
+  win = { shown: shown === true, theme, chat, key, top: onTop !== false, at: Date.now() }
   // The map is in one place: when another session opens the window, this one's pane closes, once. /portal reopens it.
-  if (win.on && !handedOff) {
+  if (win.shown && !handedOff) {
     handedOff = true
     await $.ui.close({ id: PANE }).catch(() => undefined)
-  } else if (!win.on) handedOff = false
+  } else if (!win.shown) handedOff = false
   return win
 }
 
@@ -675,7 +675,7 @@ async function writeArt($: EngineInterface, have: ReadonlySet<string>) {
 async function writeWindow($: EngineInterface, all: readonly House[], files: readonly { name: string; mtimeMs: number }[]) {
   if (writing || outdated || me === undefined) return
   const cfg = await windowSettings($)
-  if (!cfg.on) return
+  if (!cfg.shown) return
   writing = true
   try {
     const now = Date.now()
@@ -1308,7 +1308,7 @@ export const register: Register = on => {
       themes: themesHere(),
       setTheme: name => setTheme($, name),
       chime: () => void sound($, 'done'),
-      pin: onWindows && win?.on ? keep => pinWindow($, keep) : undefined,
+      pin: onWindows && win?.shown ? keep => pinWindow($, keep) : undefined,
       redraw: () => $.ui.invalidate('ui.render'),
       save: (key, value) => $.store.set(key, value),
       update: newRelease,
