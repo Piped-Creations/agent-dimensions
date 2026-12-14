@@ -27,17 +27,20 @@ Everything the mod reads, runs, writes and sends, for you and for plugin directo
 
 **No credentials.** The mod reads no token, key or password, from the environment or any file, and asks for none. The `${…}` in its code are text placeholders filled with its own values (a session id, a dimension's name), never a variable from your machine.
 
+<!-- @full -->
 **Prompts.** The mod never writes a prompt of its own. When you type a reply in a card's chat, it sends exactly your text: as your own prompt to this session, or, for another session's card, as a message to that session (both use tokens like any prompt). A potion compacts this session only after you confirm.
+<!-- @end -->
+<!-- @lite: **Prompts.** The mod never writes or sends a prompt, and has no chat on its cards (the full mod does). A potion compacts this session only after you confirm. -->
 
 <!-- @full -->
 **Programs it runs.** Each command is fixed text in the code. A file path it needs comes in through an environment variable (`AD_…`), never spliced into the command.
 <!-- @end -->
-<!-- @lite: **Programs it runs.** Only `git`, with fixed arguments, and no shell. -->
+<!-- @lite: **Programs it runs.** None: no shell, no `git`, no browser. (The full mod reads Git state for a line on each card.) -->
+<!-- @full -->
 
 | Program | When | Why |
 |---|---|---|
 | `git --no-optional-locks rev-parse --show-toplevel --git-dir` / `status --porcelain=v2 --branch` / `log -1 --format=%ct%n%s` | Every 30 s, and after an edit, in the folder a session works in | The card's Git line: branch, files not committed, commits not pushed, last commit. Read-only |
-<!-- @full -->
 | Windows: `powershell.exe -Command "(Get-CimInstance Win32_Process -Filter "Name='claude.exe'").CommandLine"` | Every 10 s | Which Claude sessions are open (the session ids on their command lines) |
 | Windows: `powershell.exe -Command "(New-Object Media.SoundPlayer $env:AD_SOUND).PlaySync()"` | When a sound plays (`/portal sound off` stops it) | Plays the dimension's WAV: Claude Code has no sound player on Windows |
 | `powershell.exe -Command "Start-Process msedge` (or `chrome`) `-ArgumentList …"`, or `Invoke-Item`; on macOS `open`; on Linux a Chromium browser or `xdg-open` | At `/portal window` only | Opens the map's page (a local file) in a browser window |

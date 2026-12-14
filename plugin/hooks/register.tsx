@@ -6,7 +6,9 @@ import { BADGE_MS, CARD, LEVEL_UP_MS, MAIN, partyCard, REPORT_MS } from './cards
 import type { CardActs } from './cards'
 import { actionRow, LINKS } from './actions'
 import { COL_PX, paneLayout, ROW_PX } from './layout'
+// @full
 import { readStatus } from './journal'
+// @end
 import type { Journal } from './journal'
 import { menuBar } from './menu'
 import { GAP_MS, LONG_TURN_MS, NOTIFIES, notifyMode, raised } from './notify'
@@ -58,8 +60,12 @@ function diskOf($: EngineInterface): Disk {
 function cardActs($: EngineInterface): CardActs {
   return {
     messages: () => $.session.messages(),
+    // @full
     submit: text => $.prompt.submit({ text, asUser: true }),
     send: (sessionId, text) => $.session.send({ to: { sessionId }, text }),
+    // @end
+    // @lite: submit: () => Promise.resolve(), // the directory's copy has no chat on its cards
+    // @lite: send: () => Promise.resolve(),
     toast: text => void $.ui.toast(text),
     compact: () => $.session.compact(),
     ask: (question, options, header) => $.ui.ask(question, { options, header }),
@@ -297,6 +303,7 @@ let journalAt = 0
 let looking = false
 const JOURNAL_MS = 10_000
 
+// @full (the directory's copy runs no git: its cards have no Git line)
 const roots = new Map<string, { root: string; worktree?: string }>()
 
 /** The journal of the Git folder holding `dir` (see journal.ts); undefined where there is none, or no git. */
@@ -320,13 +327,17 @@ async function journalOf($: EngineInterface, dir: string): Promise<Journal | und
     return undefined // no git here, or it took too long
   }
 }
+// @end
 
 /** Reads the journal again: at most every JOURNAL_MS, one look at a time. */
 async function readJournal($: EngineInterface) {
   if (me === undefined || looking || Date.now() - journalAt < JOURNAL_MS) return
   looking = true
   try {
+    // @full
     const next = await journalOf($, workDir || me.cwd)
+    // @end
+    // @lite: const next: Journal | undefined = undefined
     if (JSON.stringify(next) === JSON.stringify(journal)) return
     journal = next
     await publish($)

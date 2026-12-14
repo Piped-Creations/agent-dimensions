@@ -6,7 +6,6 @@ import { BADGE_MS, CARD, LEVEL_UP_MS, MAIN, partyCard, REPORT_MS } from './cards
 import type { CardActs } from './cards'
 import { actionRow, LINKS } from './actions'
 import { COL_PX, paneLayout, ROW_PX } from './layout'
-import { readStatus } from './journal'
 import type { Journal } from './journal'
 import { menuBar } from './menu'
 import { GAP_MS, LONG_TURN_MS, NOTIFIES, notifyMode, raised } from './notify'
@@ -55,8 +54,8 @@ function diskOf($: EngineInterface): Disk {
 function cardActs($: EngineInterface): CardActs {
   return {
     messages: () => $.session.messages(),
-    submit: text => $.prompt.submit({ text, asUser: true }),
-    send: (sessionId, text) => $.session.send({ to: { sessionId }, text }),
+    submit: () => Promise.resolve(), // the directory's copy has no chat on its cards
+    send: () => Promise.resolve(),
     toast: text => void $.ui.toast(text),
     compact: () => $.session.compact(),
     ask: (question, options, header) => $.ui.ask(question, { options, header }),
@@ -294,36 +293,13 @@ let journalAt = 0
 let looking = false
 const JOURNAL_MS = 10_000
 
-const roots = new Map<string, { root: string; worktree?: string }>()
-
-/** The journal of the Git folder holding `dir` (see journal.ts); undefined where there is none, or no git. */
-async function journalOf($: EngineInterface, dir: string): Promise<Journal | undefined> {
-  // Each read takes no locks: agents commit while it looks.
-  const out = (r: { exitCode: number; stdout: string }) => (r.exitCode === 0 ? r.stdout : undefined)
-  try {
-    let at = roots.get(dir)
-    if (!at) {
-      const [root = '', gitDir = ''] = (out(await $.process.run(['git', '--no-optional-locks', 'rev-parse', '--show-toplevel', '--git-dir'], { cwd: dir, timeoutMs: 10_000 })) ?? '').trim().split(/\r?\n/)
-      if (!root) return undefined
-      at = { root, worktree: gitDir.match(/\/worktrees\/([^/]+)$/)?.[1] } // a linked worktree's own folder in the repository
-      roots.set(dir, at)
-    }
-    const text = out(await $.process.run(['git', '--no-optional-locks', 'status', '--porcelain=v2', '--branch'], { cwd: at.root, timeoutMs: 10_000 }))
-    const found = text === undefined ? undefined : readStatus(text, at.root)
-    if (!found) return undefined
-    const [time, subject] = (out(await $.process.run(['git', '--no-optional-locks', 'log', '-1', '--format=%ct%n%s'], { cwd: at.root, timeoutMs: 10_000 })) ?? '').split(/\r?\n/) // none in a new repository
-    return { ...found, worktree: at.worktree, last: subject ? { text: subject.slice(0, 80), at: Number(time) * 1000 } : undefined }
-  } catch {
-    return undefined // no git here, or it took too long
-  }
-}
 
 /** Reads the journal again: at most every JOURNAL_MS, one look at a time. */
 async function readJournal($: EngineInterface) {
   if (me === undefined || looking || Date.now() - journalAt < JOURNAL_MS) return
   looking = true
   try {
-    const next = await journalOf($, workDir || me.cwd)
+    const next: Journal | undefined = undefined
     if (JSON.stringify(next) === JSON.stringify(journal)) return
     journal = next
     await publish($)

@@ -27,13 +27,9 @@ Everything the mod reads, runs, writes and sends, for you and for plugin directo
 
 **No credentials.** The mod reads no token, key or password, from the environment or any file, and asks for none. The `${…}` in its code are text placeholders filled with its own values (a session id, a dimension's name), never a variable from your machine.
 
-**Prompts.** The mod never writes a prompt of its own. When you type a reply in a card's chat, it sends exactly your text: as your own prompt to this session, or, for another session's card, as a message to that session (both use tokens like any prompt). A potion compacts this session only after you confirm.
+**Prompts.** The mod never writes or sends a prompt, and has no chat on its cards (the full mod does). A potion compacts this session only after you confirm.
 
-**Programs it runs.** Only `git`, with fixed arguments, and no shell.
-
-| Program | When | Why |
-|---|---|---|
-| `git --no-optional-locks rev-parse --show-toplevel --git-dir` / `status --porcelain=v2 --branch` / `log -1 --format=%ct%n%s` | Every 30 s, and after an edit, in the folder a session works in | The card's Git line: branch, files not committed, commits not pushed, last commit. Read-only |
+**Programs it runs.** None: no shell, no `git`, no browser. (The full mod reads Git state for a line on each card.)
 
 **What it reads.** Claude Code's session files under `~/.claude/projects` (to find open sessions, count the tokens that give XP, and show a session's latest words in its bubbles and chat); the start of a page you publish as an artifact, for its title; its own settings; and dimensions under `~/.claude/village/dimensions`. Environment variables: `USERPROFILE` or `HOME` (where those folders are), `OS`, `DISPLAY` and `WAYLAND_DISPLAY` (whether there's a screen for a window) and `SSH_CONNECTION` and `SSH_TTY` (so it offers no window over SSH). None of it leaves your computer.
 

@@ -188,7 +188,9 @@ export async function partyCard(io: CardActs, ctx: CardCtx, home: House) {
   const chatting = t !== undefined && talkTo === t.key
   const hp = sessionHp(st)
   const actions: Action[] = []
+  // @full (the directory's copy has no chat on its cards)
   if (t) actions.push({ id: 'chat', label: `💬 Chat${chatting ? ' ▴' : ''}`, run: () => { talkTo = chatting ? undefined : t.key; redraw() } })
+  // @end
   if (!basic && own && !compacting && hp !== undefined && hp <= POTION_HP) {
     actions.push({ id: 'potion', label: '🧪 Potion', run: () => {
       // Only between turns: a compaction mid-turn is refused.
